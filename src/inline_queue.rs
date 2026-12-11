@@ -266,7 +266,7 @@ fn render_lines_flicker_free(
     lines: &[String],
     target_cursor: Option<(u16, u16)>,
 ) -> Result<(), String> {
-    let mut buf = Vec::<u8>::new();
+    let mut buf = Vec::<u8>::from(*b"\x1b[?2026h");
     if screen.rows > 0 {
         if screen.cursor_row > 0 {
             queue!(buf, MoveUp(screen.cursor_row))
@@ -284,8 +284,7 @@ fn render_lines_flicker_free(
     if screen.rows as usize > lines.len() {
         write!(buf, "\r\n").map_err(|e| e.to_string())?;
         queue!(buf, Clear(ClearType::FromCursorDown)).map_err(|e| e.to_string())?;
-        let extra = (screen.rows as usize - lines.len()) as u16;
-        queue!(buf, MoveUp(extra)).map_err(|e| e.to_string())?;
+        queue!(buf, MoveUp(1)).map_err(|e| e.to_string())?;
     }
     let end_row = lines.len().saturating_sub(1) as u16;
     let (c_row, c_col) = target_cursor.unwrap_or((end_row, 0));
@@ -299,6 +298,7 @@ fn render_lines_flicker_free(
     } else {
         queue!(buf, Hide).map_err(|e| e.to_string())?;
     }
+    buf.extend_from_slice(b"\x1b[?2026l");
     stdout.write_all(&buf).map_err(|e| e.to_string())?;
     stdout.flush().map_err(|e| e.to_string())?;
     *screen = InputRenderState {
