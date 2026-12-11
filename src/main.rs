@@ -1632,41 +1632,44 @@ async fn ensure_nioxs_model_downloaded(
             .args(["pull", info.id, "-y"])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
             .spawn()
             .map_err(|e| format!("failed to run nioxs pull {}: {e}", info.id))?;
 
-        let stdout = child.stdout.take();
-        let reader_handle = stdout.map(|mut out| {
-            let opts = options.clone();
-            let label = info.name;
-            tokio::spawn(async move {
-                use tokio::io::AsyncReadExt;
-                let mut buf = [0u8; 1024];
-                let mut pending = String::new();
-                while let Ok(n) = out.read(&mut buf).await {
-                    if n == 0 {
-                        break;
-                    }
-                    pending.push_str(&String::from_utf8_lossy(&buf[..n]));
-                    while let Some(pos) = pending.find(['\r', '\n']) {
-                        let line = pending[..pos].trim().to_string();
-                        pending.drain(..=pos);
-                        if !line.is_empty() && !line.starts_with(['┌', '│', '└']) {
-                            emit_status(&opts, "downloading", &format!("{label}: {line}"));
-                        }
+        if let Some(mut out) = child.stdout.take() {
+            use tokio::io::AsyncReadExt;
+            let mut buf = [0u8; 1024];
+            let mut pending = String::new();
+            let mut last_emit = std::time::Instant::now()
+                .checked_sub(std::time::Duration::from_secs(1))
+                .unwrap_or_else(std::time::Instant::now);
+            let mut last_line = String::new();
+            while let Ok(n) = out.read(&mut buf).await {
+                if n == 0 {
+                    break;
+                }
+                pending.push_str(&String::from_utf8_lossy(&buf[..n]));
+                while let Some(pos) = pending.find(['\r', '\n']) {
+                    let line = pending[..pos].trim().to_string();
+                    pending.drain(..=pos);
+                    if !line.is_empty() && !line.starts_with(['┌', '│', '└']) {
+                        last_line = line;
                     }
                 }
-            })
-        });
+                if !last_line.is_empty() && last_emit.elapsed() >= std::time::Duration::from_millis(300) {
+                    emit_status(options, "downloading", &format!("{}: {last_line}", info.name));
+                    last_emit = std::time::Instant::now();
+                }
+            }
+            if !last_line.is_empty() {
+                emit_status(options, "downloading", &format!("{}: {last_line}", info.name));
+            }
+        }
 
         let status = child
             .wait()
             .await
             .map_err(|e| format!("failed waiting for nioxs pull {}: {e}", info.id))?;
-        if let Some(h) = reader_handle {
-            let _ = h.await;
-        }
         if status.success() {
             emit_status(
                 options,
