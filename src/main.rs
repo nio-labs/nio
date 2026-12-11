@@ -1515,7 +1515,32 @@ pub fn find_nioxs_fleet_model(model_selector: &str) -> Option<&'static NioxsMode
 
 pub fn is_nioxs_fleet_model_available(info: &NioxsModelInfo) -> bool {
     let dir = nioxs_models_dir();
-    dir.join(info.filename).is_file()
+    if !dir.join(info.filename).is_file() {
+        return false;
+    }
+    let prefix = format!("{}-", info.id);
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        let mut gguf_count = 0usize;
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with(&prefix) {
+                if name.ends_with(".download.tmp") {
+                    return false;
+                }
+                if name.ends_with(".gguf") {
+                    gguf_count += 1;
+                }
+            }
+        }
+        if matches!(
+            info.id,
+            "orca-xs" | "orca-s" | "orca-nano" | "orca-mini" | "orca-omni" | "orca-packs"
+        ) && gguf_count < 2
+        {
+            return false;
+        }
+    }
+    true
 }
 
 async fn download_nioxs_asset(
