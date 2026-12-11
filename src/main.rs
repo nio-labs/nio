@@ -1351,57 +1351,92 @@ pub struct NioxsModelInfo {
 
 pub const NIOXS_FLEET_MODELS: &[NioxsModelInfo] = &[
     NioxsModelInfo {
+        id: "orca-xxs",
+        name: "Orca-XXS (70M Pruned & Distilled)",
+        filename: "orca-xxs-70m-q8_0.gguf",
+        size_bytes: 75_000_000,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/orca-xxs-70m-q8_0.gguf",
+    },
+    NioxsModelInfo {
         id: "orca-xs",
-        name: "Orca XS (135M Micro-Pod Fleet)",
+        name: "Orca-XS (135M Micro-Pod Fleet)",
         filename: "orca-xs-lead-135m-q4_k_m.gguf",
         size_bytes: 99_614_720,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/orca-xs-lead-135m-q4_k_m.gguf",
     },
     NioxsModelInfo {
+        id: "orca-s",
+        name: "Orca-S (135M Lead + 0.5B Pods)",
+        filename: "orca-s-lead-135m-q4_k_m.gguf",
+        size_bytes: 180_000_000,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/orca-s-lead-135m-q4_k_m.gguf",
+    },
+    NioxsModelInfo {
         id: "orca-nano",
-        name: "Orca Nano (0.5B Pod Fleet)",
+        name: "Orca-Nano (0.5B Pod Fleet)",
         filename: "orca-nano-lead-0.5b-q4_k_m.gguf",
         size_bytes: 398_458_880,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/orca-nano-lead-0.5b-q4_k_m.gguf",
     },
     NioxsModelInfo {
         id: "orca-mini",
-        name: "Orca Mini (1.5B Pod Fleet)",
+        name: "Orca-Mini (1.5B Pod Fleet)",
         filename: "orca-mini-lead-1.5b-q4_k_m.gguf",
         size_bytes: 985_661_440,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/orca-mini-lead-1.5b-q4_k_m.gguf",
     },
     NioxsModelInfo {
+        id: "orca-omni",
+        name: "Orca-Omni (0.5B Lead + 1.5B+ Heavy Pods)",
+        filename: "orca-omni-lead-0.5b-q4_k_m.gguf",
+        size_bytes: 1_200_000_000,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/orca-omni-lead-0.5b-q4_k_m.gguf",
+    },
+    NioxsModelInfo {
+        id: "orca-packs",
+        name: "Orca-Packs (Domain Pod Packs)",
+        filename: "orca-packs-lead-0.5b-q4_k_m.gguf",
+        size_bytes: 398_458_880,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/orca-packs-lead-0.5b-q4_k_m.gguf",
+    },
+    NioxsModelInfo {
+        id: "mink-xxs",
+        name: "Mink-XXS (Ultra-Light Edge Companion)",
+        filename: "mink-xxs-70m-q4_k_m.gguf",
+        size_bytes: 55_000_000,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/mink-xxs-70m-q4_k_m.gguf",
+    },
+    NioxsModelInfo {
         id: "mink-xs",
-        name: "Mink XS (2x135M Edge Companion)",
+        name: "Mink-XS (2x135M Edge Companion)",
         filename: "mink-xs-lead-135m-q4_k_m.gguf",
         size_bytes: 157_286_400,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/mink-xs-lead-135m-q4_k_m.gguf",
     },
     NioxsModelInfo {
         id: "mink-s",
-        name: "Mink S (0.5B IQ3_XXS Reflex)",
+        name: "Mink-S (0.5B IQ3_XXS Reflex)",
         filename: "mink-s-reflex-0.5b-iq3_xxs.gguf",
         size_bytes: 293_601_280,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/mink-s-reflex-0.5b-iq3_xxs.gguf",
     },
     NioxsModelInfo {
         id: "mink-1.5b",
-        name: "Mink 1.5B (0.5B Scout + 1.5B Builder)",
+        name: "Mink-1.5B (0.5B Scout + 1.5B Builder)",
         filename: "mink-scout-0.5b-q4_k_m.gguf",
         size_bytes: 1_258_291_200,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/mink-scout-0.5b-q4_k_m.gguf",
     },
     NioxsModelInfo {
         id: "mink-pro-3b",
-        name: "Mink Pro 3B",
+        name: "Mink-Pro-3B",
         filename: "mink-pro-3b-q4_k_m.gguf",
         size_bytes: 2_044_723_200,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/mink-pro-3b-q4_k_m.gguf",
     },
     NioxsModelInfo {
         id: "owl-xs",
-        name: "Owl XS (135M Atlas)",
+        name: "Owl-XS (135M Atlas)",
         filename: "owl-xs-135m-q4_k_m.gguf",
         size_bytes: 89_128_960,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/owl-xs-135m-q4_k_m.gguf",
@@ -1415,42 +1450,42 @@ pub const NIOXS_FLEET_MODELS: &[NioxsModelInfo] = &[
     },
     NioxsModelInfo {
         id: "rhino-flash",
-        name: "Herd of Rhino Flash (0.6B Lead + 1.7B Specialist)",
+        name: "Rhino Flash (0.6B Lead + 1.7B Specialist)",
         filename: "rhino-lead-0.6b-q4_k_m.gguf",
         size_bytes: 1_572_864_000,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/rhino-lead-0.6b-q4_k_m.gguf",
     },
     NioxsModelInfo {
         id: "rhino-pro-flash",
-        name: "Herd of Rhino Pro Flash (0.6B Lead + 1.7B Uncensored)",
+        name: "Rhino Pro Flash (0.6B Lead + 1.7B Uncensored)",
         filename: "rhino-lead-0.6b-q4_k_m.gguf",
         size_bytes: 1_572_864_000,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/rhino-lead-0.6b-q4_k_m.gguf",
     },
     NioxsModelInfo {
         id: "rhino",
-        name: "Herd of Rhino (2x1.7B Parallel)",
+        name: "Rhino (2x1.7B Parallel)",
         filename: "rhino-lead-1.7b-q4_k_m.gguf",
         size_bytes: 2_306_867_200,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/rhino-lead-1.7b-q4_k_m.gguf",
     },
     NioxsModelInfo {
         id: "rhino-pro",
-        name: "Herd of Rhino Pro (2x1.7B Uncensored)",
+        name: "Rhino Pro (2x1.7B Uncensored)",
         filename: "rhino-lead-1.7b-q4_k_m.gguf",
         size_bytes: 2_306_867_200,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/rhino-lead-1.7b-q4_k_m.gguf",
     },
     NioxsModelInfo {
         id: "rhino-max",
-        name: "Herd of Rhino Max (2x4B Parallel)",
+        name: "Rhino Max (2x4B Parallel)",
         filename: "rhino-lead-4b-q4_k_m.gguf",
         size_bytes: 5_242_880_000,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/rhino-lead-4b-q4_k_m.gguf",
     },
     NioxsModelInfo {
         id: "rhino-pro-max",
-        name: "Herd of Rhino Pro Max (2x4B Uncensored)",
+        name: "Rhino Pro Max (2x4B Uncensored)",
         filename: "rhino-lead-4b-q4_k_m.gguf",
         size_bytes: 5_242_880_000,
         download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/rhino-lead-4b-q4_k_m.gguf",
@@ -8760,12 +8795,12 @@ mod default_provider_tests {
     fn model_priority_rank_ranks_openrouter_mini_code_stepfun_and_auto_free_first() {
         assert_eq!(model_priority_rank("nioxs::orca-nano"), 0);
         assert_eq!(model_priority_rank("orca-nano"), 0);
-        assert_eq!(model_priority_rank("nioxs::orca-xs"), 1);
-        assert_eq!(model_priority_rank("openrouter/free"), 15);
-        assert_eq!(model_priority_rank("cohere/north-mini-code:free"), 16);
-        assert_eq!(model_priority_rank("stepfun/step-5-preview-free"), 17);
-        assert_eq!(model_priority_rank("kilo-auto/free"), 18);
-        assert_eq!(model_priority_rank("other-model"), 20);
+        assert_eq!(model_priority_rank("nioxs::orca-xxs"), 1);
+        assert_eq!(model_priority_rank("openrouter/free"), 20);
+        assert_eq!(model_priority_rank("cohere/north-mini-code:free"), 21);
+        assert_eq!(model_priority_rank("stepfun/step-5-preview-free"), 22);
+        assert_eq!(model_priority_rank("kilo-auto/free"), 23);
+        assert_eq!(model_priority_rank("other-model"), 25);
     }
 
     #[test]
@@ -8795,6 +8830,11 @@ fn is_legacy_nioxs_model(id: &str) -> bool {
             | "blue"
             | "manta"
             | "skate"
+            | "tiger"
+            | "cheetah"
+            | "fox"
+            | "rabbit"
+            | "fin"
             | "viper"
             | "nano"
             | "micro"
@@ -8916,26 +8956,31 @@ fn model_priority_rank(id: &str) -> usize {
     let clean = id.strip_prefix("nioxs::").unwrap_or(id);
     match clean {
         "orca-nano" => 0,
-        "orca-xs" => 1,
-        "orca-mini" => 2,
-        "rhino" => 3,
-        "rhino-pro" => 4,
-        "rhino-flash" => 5,
-        "rhino-pro-flash" => 6,
-        "rhino-max" => 7,
-        "rhino-pro-max" => 8,
-        "mink-1.5b" => 9,
-        "mink-s" => 10,
-        "mink-xs" => 11,
-        "mink-pro-3b" => 12,
-        "owl" => 13,
-        "owl-xs" => 14,
-        "openrouter/free" | "kilo::openrouter/free" => 15,
-        "cohere/north-mini-code:free" | "kilo::cohere/north-mini-code:free" => 16,
-        "stepfun/step-5-preview-free" | "kilo::stepfun/step-5-preview-free" => 17,
-        "kilo-auto/free" | "kilo::kilo-auto/free" => 18,
-        _ if id.starts_with("nioxs::") => 19,
-        _ => 20,
+        "orca-xxs" => 1,
+        "orca-xs" => 2,
+        "orca-s" => 3,
+        "orca-mini" => 4,
+        "orca-omni" => 5,
+        "orca-packs" => 6,
+        "rhino" => 7,
+        "rhino-pro" => 8,
+        "rhino-flash" => 9,
+        "rhino-pro-flash" => 10,
+        "rhino-max" => 11,
+        "rhino-pro-max" => 12,
+        "mink-xxs" => 13,
+        "mink-xs" => 14,
+        "mink-s" => 15,
+        "mink-1.5b" => 16,
+        "mink-pro-3b" => 17,
+        "owl" => 18,
+        "owl-xs" => 19,
+        "openrouter/free" | "kilo::openrouter/free" => 20,
+        "cohere/north-mini-code:free" | "kilo::cohere/north-mini-code:free" => 21,
+        "stepfun/step-5-preview-free" | "kilo::stepfun/step-5-preview-free" => 22,
+        "kilo-auto/free" | "kilo::kilo-auto/free" => 23,
+        _ if id.starts_with("nioxs::") => 24,
+        _ => 25,
     }
 }
 
