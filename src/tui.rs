@@ -1489,7 +1489,7 @@ impl State {
         {
             return Ok(());
         }
-        let mut output = Vec::<u8>::new();
+        let mut output = Vec::<u8>::from(*b"\x1b[?2026h");
         queue!(
             output,
             Hide,
@@ -1524,6 +1524,7 @@ impl State {
             )
             .map_err(|e| e.to_string())?;
         }
+        output.extend_from_slice(b"\x1b[?2026l");
         let mut stdout = io::stdout().lock();
         stdout
             .write_all(&output)
