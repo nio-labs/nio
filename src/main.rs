@@ -1669,6 +1669,20 @@ async fn ensure_nioxs_model_downloaded(
                 .checked_sub(std::time::Duration::from_secs(1))
                 .unwrap_or_else(std::time::Instant::now);
             let mut last_line = String::new();
+            let mut total_pods: Option<usize> = None;
+            let prefix = format!("{}-", info.id);
+            let count_done_pods = || -> usize {
+                std::fs::read_dir(&dir)
+                    .ok()
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .filter(|e| {
+                        let n = e.file_name().to_string_lossy().to_string();
+                        n.starts_with(&prefix) && n.ends_with(".gguf")
+                    })
+                    .count()
+            };
             while let Ok(n) = out.read(&mut buf).await {
                 if n == 0 {
                     break;
@@ -1678,16 +1692,35 @@ async fn ensure_nioxs_model_downloaded(
                     let line = pending[..pos].trim().to_string();
                     pending.drain(..=pos);
                     if !line.is_empty() && !line.starts_with(['┌', '│', '└']) {
+                        if total_pods.is_none()
+                            && let Some(idx) = line.find(" pods")
+                        {
+                            let head = &line[..idx];
+                            if let Some(num_str) = head.rsplit(|c: char| !c.is_ascii_digit()).next()
+                                && let Ok(parsed) = num_str.parse::<usize>()
+                                && parsed > 0
+                            {
+                                total_pods = Some(parsed);
+                            }
+                        }
                         last_line = line;
                     }
                 }
                 if !last_line.is_empty() && last_emit.elapsed() >= std::time::Duration::from_millis(300) {
-                    emit_status(options, "downloading", &format!("{}: {last_line}", info.name));
+                    let pod_tag = match total_pods {
+                        Some(tot) => format!(" ({} / {} pods)", count_done_pods().min(tot), tot),
+                        None => String::new(),
+                    };
+                    emit_status(options, "downloading", &format!("{}{pod_tag}: {last_line}", info.name));
                     last_emit = std::time::Instant::now();
                 }
             }
             if !last_line.is_empty() {
-                emit_status(options, "downloading", &format!("{}: {last_line}", info.name));
+                let pod_tag = match total_pods {
+                    Some(tot) => format!(" ({} / {} pods)", count_done_pods().min(tot), tot),
+                    None => String::new(),
+                };
+                emit_status(options, "downloading", &format!("{}{pod_tag}: {last_line}", info.name));
             }
         }
 
