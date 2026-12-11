@@ -8909,7 +8909,7 @@ async fn fetch_model_choices(options: &Options) -> Result<Vec<ModelChoice>, Stri
                     choices.extend(
                         items
                             .into_iter()
-                            .filter(|c| !is_legacy_nioxs_model(&c.id)),
+                            .filter(|c| !is_legacy_nioxs_model(&c.id) && !c.name.starts_with("Fin")),
                     );
                 } else {
                     choices.extend(items);
@@ -8925,12 +8925,14 @@ async fn fetch_model_choices(options: &Options) -> Result<Vec<ModelChoice>, Stri
             }
         }
     }
-    // Guarantee all official NioXS models are present even if gateway returned partial catalog
+    // Guarantee all official NioXS models are present with clean canonical names
     for builtin in builtin_nioxs_model_choices() {
-        if !choices
-            .iter()
-            .any(|c| c.gateway == "nioxs" && c.id == builtin.id)
+        if let Some(existing) = choices
+            .iter_mut()
+            .find(|c| c.gateway == "nioxs" && c.id == builtin.id)
         {
+            *existing = builtin;
+        } else {
             choices.push(builtin);
         }
     }
