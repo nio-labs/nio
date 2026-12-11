@@ -47,9 +47,9 @@ use unicode_width::UnicodeWidthStr;
 const KILO_BASE_URL: &str = "https://api.kilo.ai/api/gateway";
 const OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1";
 const NIOXS_BASE_URL: &str = "http://127.0.0.1:7460/v1";
-const DEFAULT_MODEL_SELECTOR: &str = "nioxs::nio-cuda";
+const DEFAULT_MODEL_SELECTOR: &str = "nioxs::orca-nano";
 const DEFAULT_MODEL_FALLBACKS: [&str; 5] = [
-    "nioxs::nio-cuda",
+    "nioxs::orca-nano",
     "kilo::openrouter/free",
     "kilo::cohere/north-mini-code:free",
     "kilo::stepfun/step-5-preview-free",
@@ -1351,96 +1351,109 @@ pub struct NioxsModelInfo {
 
 pub const NIOXS_FLEET_MODELS: &[NioxsModelInfo] = &[
     NioxsModelInfo {
-        id: "viper",
-        name: "Viper (100M)",
-        filename: "viper.Q4_0.gguf",
-        size_bytes: 64_690_000,
-        download_url: "https://github.com/nio-labs/nio-xs-models/releases/download/v0.1.0/viper.Q4_0.gguf",
+        id: "orca-xs",
+        name: "Orca XS (135M Micro-Pod Fleet)",
+        filename: "orca-xs-lead-135m-q4_k_m.gguf",
+        size_bytes: 99_614_720,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/orca-xs-lead-135m-q4_k_m.gguf",
     },
     NioxsModelInfo {
-        id: "nano",
-        name: "Nano (0.5M)",
-        filename: "nano.onnx",
-        size_bytes: 524_288,
-        download_url: "https://github.com/nio-labs/nio-xs-models/releases/download/v0.1.0/nano.onnx",
+        id: "orca-nano",
+        name: "Orca Nano (0.5B Pod Fleet)",
+        filename: "orca-nano-lead-0.5b-q4_k_m.gguf",
+        size_bytes: 398_458_880,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/orca-nano-lead-0.5b-q4_k_m.gguf",
     },
     NioxsModelInfo {
-        id: "micro",
-        name: "Micro (5.0M)",
-        filename: "micro.onnx",
-        size_bytes: 5_242_880,
-        download_url: "https://github.com/nio-labs/nio-xs-models/releases/download/v0.1.0/micro.onnx",
+        id: "orca-mini",
+        name: "Orca Mini (1.5B Pod Fleet)",
+        filename: "orca-mini-lead-1.5b-q4_k_m.gguf",
+        size_bytes: 985_661_440,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/orca-mini-lead-1.5b-q4_k_m.gguf",
     },
     NioxsModelInfo {
-        id: "mask",
-        name: "Mask (1.1M)",
-        filename: "mask.onnx",
-        size_bytes: 1_153_434,
-        download_url: "https://github.com/nio-labs/nio-xs-models/releases/download/v0.1.0/mask.onnx",
+        id: "mink-xs",
+        name: "Mink XS (2x135M Edge Companion)",
+        filename: "mink-xs-lead-135m-q4_k_m.gguf",
+        size_bytes: 157_286_400,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/mink-xs-lead-135m-q4_k_m.gguf",
     },
     NioxsModelInfo {
-        id: "mini",
-        name: "Mini (7.1M)",
-        filename: "mini.onnx",
-        size_bytes: 7_444_889,
-        download_url: "https://github.com/nio-labs/nio-xs-models/releases/download/v0.1.0/mini.onnx",
-    },
-    // Backward compatibility aliases
-    NioxsModelInfo {
-        id: "nio-viper",
-        name: "NioViper",
-        filename: "nio-viper-ast.Q4_0.gguf",
-        size_bytes: 100_984_640,
-        download_url: "https://github.com/nio-labs/nio-xs-models/releases/download/v0.5.0/nio-viper-ast.Q4_0.gguf",
+        id: "mink-s",
+        name: "Mink S (0.5B IQ3_XXS Reflex)",
+        filename: "mink-s-reflex-0.5b-iq3_xxs.gguf",
+        size_bytes: 293_601_280,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/mink-s-reflex-0.5b-iq3_xxs.gguf",
     },
     NioxsModelInfo {
-        id: "nio-manta",
-        name: "NioManta",
-        filename: "nio-manta-ast.Q4_0.gguf",
-        size_bytes: 284_962_368,
-        download_url: "https://github.com/nio-labs/nio-xs-models/releases/download/v0.5.1/nio-manta-ast.Q4_0.gguf",
+        id: "mink-1.5b",
+        name: "Mink 1.5B (0.5B Scout + 1.5B Builder)",
+        filename: "mink-scout-0.5b-q4_k_m.gguf",
+        size_bytes: 1_258_291_200,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/mink-scout-0.5b-q4_k_m.gguf",
     },
     NioxsModelInfo {
-        id: "nio-ray",
-        name: "NioRay",
-        filename: "nio-ray-ast.Q4_0.gguf",
-        size_bytes: 284_087_232,
-        download_url: "https://github.com/nio-labs/nio-xs-models/releases/download/v0.4.1/nio-ray-ast.Q4_0.gguf",
+        id: "mink-pro-3b",
+        name: "Mink Pro 3B",
+        filename: "mink-pro-3b-q4_k_m.gguf",
+        size_bytes: 2_044_723_200,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/mink-pro-3b-q4_k_m.gguf",
     },
     NioxsModelInfo {
-        id: "nio-cuda",
-        name: "NioCuda",
-        filename: "nio-cuda-ast.Q4_0.gguf",
-        size_bytes: 284_962_368,
-        download_url: "https://github.com/nio-labs/nio-xs-models/releases/download/v0.5.2/nio-cuda-ast.Q4_0.gguf",
+        id: "owl-xs",
+        name: "Owl XS (135M Atlas)",
+        filename: "owl-xs-135m-q4_k_m.gguf",
+        size_bytes: 89_128_960,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/owl-xs-135m-q4_k_m.gguf",
     },
     NioxsModelInfo {
-        id: "nio-beluga",
-        name: "NioBeluga",
-        filename: "beluga.vmicrolm-vector.gguf",
-        size_bytes: 768_230_000,
-        download_url: "https://github.com/nio-labs/nio-xs-models/releases/download/v0.6.0/beluga.vmicrolm-vector.gguf",
+        id: "owl",
+        name: "Owl (0.5B Atlas)",
+        filename: "owl-0.5b-q4_k_m.gguf",
+        size_bytes: 367_001_600,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/owl-0.5b-q4_k_m.gguf",
     },
     NioxsModelInfo {
-        id: "manta",
-        name: "Manta (494M)",
-        filename: "manta.vmicrolm-vector.gguf",
-        size_bytes: 333_363_520,
-        download_url: "https://github.com/nio-labs/nio-xs-models/releases/download/v0.2.7/manta.vmicrolm-vector.gguf",
+        id: "rhino-flash",
+        name: "Herd of Rhino Flash (0.6B Lead + 1.7B Specialist)",
+        filename: "rhino-lead-0.6b-q4_k_m.gguf",
+        size_bytes: 1_572_864_000,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/rhino-lead-0.6b-q4_k_m.gguf",
     },
     NioxsModelInfo {
-        id: "skate",
-        name: "Skate (135M)",
-        filename: "skate.vmicrolm-vector.gguf",
-        size_bytes: 82_900_000,
-        download_url: "https://github.com/nio-labs/nio-xs-models/releases/download/v0.2.6/skate.vmicrolm-vector.gguf",
+        id: "rhino-pro-flash",
+        name: "Herd of Rhino Pro Flash (0.6B Lead + 1.7B Uncensored)",
+        filename: "rhino-lead-0.6b-q4_k_m.gguf",
+        size_bytes: 1_572_864_000,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/rhino-lead-0.6b-q4_k_m.gguf",
     },
     NioxsModelInfo {
-        id: "beluga",
-        name: "Beluga (1.54B)",
-        filename: "beluga.vmicrolm-vector.gguf",
-        size_bytes: 639_362_560,
-        download_url: "https://github.com/nio-labs/nio-xs-models/releases/download/v0.3.0/beluga.vmicrolm-vector.gguf",
+        id: "rhino",
+        name: "Herd of Rhino (2x1.7B Parallel)",
+        filename: "rhino-lead-1.7b-q4_k_m.gguf",
+        size_bytes: 2_306_867_200,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/rhino-lead-1.7b-q4_k_m.gguf",
+    },
+    NioxsModelInfo {
+        id: "rhino-pro",
+        name: "Herd of Rhino Pro (2x1.7B Uncensored)",
+        filename: "rhino-lead-1.7b-q4_k_m.gguf",
+        size_bytes: 2_306_867_200,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/rhino-lead-1.7b-q4_k_m.gguf",
+    },
+    NioxsModelInfo {
+        id: "rhino-max",
+        name: "Herd of Rhino Max (2x4B Parallel)",
+        filename: "rhino-lead-4b-q4_k_m.gguf",
+        size_bytes: 5_242_880_000,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/rhino-lead-4b-q4_k_m.gguf",
+    },
+    NioxsModelInfo {
+        id: "rhino-pro-max",
+        name: "Herd of Rhino Pro Max (2x4B Uncensored)",
+        filename: "rhino-lead-4b-q4_k_m.gguf",
+        size_bytes: 5_242_880_000,
+        download_url: "https://github.com/nio-labs/nio-xs-models/releases/latest/download/rhino-lead-4b-q4_k_m.gguf",
     },
 ];
 
@@ -1467,25 +1480,7 @@ pub fn find_nioxs_fleet_model(model_selector: &str) -> Option<&'static NioxsMode
 
 pub fn is_nioxs_fleet_model_available(info: &NioxsModelInfo) -> bool {
     let dir = nioxs_models_dir();
-    let path = dir.join(info.filename);
-    if path.is_file() {
-        return true;
-    }
-    let alt_names: &[&str] = match info.id {
-        "beluga" | "nio-beluga" => &["beluga.vmicrolm-vector.gguf", "nio-beluga.vmicrolm-vector.gguf"],
-        "viper" | "nio-viper" => &["viper.Q4_0.gguf", "nio-viper-ast-32k.Q4_0.gguf", "nio-viper.Q4_K_M.gguf", "nio-viper-ast.Q4_0.gguf"],
-        "manta" | "nio-manta" => &["manta.vmicrolm-vector.gguf", "nio-manta.vmicrolm-vector.gguf", "nio-manta.Q4_K_M.gguf", "nio-manta.Q4_0.gguf"],
-        "skate" | "nio-skate" => &["skate.vmicrolm-vector.gguf", "nio-skate.vmicrolm-vector.gguf"],
-        "nio-ray" => &["nio-ray.Q4_K_M.gguf", "nio-ray.Q4_0.gguf"],
-        "nio-cuda" => &["nio-cuda.Q4_K_M.gguf", "nio-cuda.Q4_0.gguf"],
-        _ => &[],
-    };
-    for alt in alt_names {
-        if dir.join(alt).is_file() {
-            return true;
-        }
-    }
-    false
+    dir.join(info.filename).is_file()
 }
 
 async fn download_nioxs_asset(
@@ -1604,21 +1599,6 @@ async fn ensure_nioxs_model_downloaded(
         info.name,
     )
     .await?;
-
-    if info.id == "nio-viper" {
-        let viper_tok_path = dir.join("nio-viper-tokenizer.json");
-        if !viper_tok_path.is_file() {
-            let tok_url = "https://github.com/nio-labs/nio-xs-models/releases/download/v0.5.0/nio-viper-tokenizer.json";
-            let _ = download_nioxs_asset(
-                options,
-                tok_url,
-                &viper_tok_path,
-                1_300_000,
-                "nio-viper-tokenizer",
-            )
-            .await;
-        }
-    }
 
     let tokenizer_path = dir.join("tokenizer.json");
     if !tokenizer_path.is_file() {
@@ -6994,10 +6974,8 @@ async fn run_agent_turn_with_resume(
 fn next_default_fallback_model(current_model: &str) -> Option<&'static str> {
     let normalized = if current_model.contains("::") {
         current_model
-    } else if current_model == "nio-cuda" || current_model == "cuda" {
-        "nioxs::nio-cuda"
-    } else if current_model == "nio-atom" || current_model == "atom" {
-        "nioxs::nio-cuda"
+    } else if current_model == "orca-nano" {
+        "nioxs::orca-nano"
     } else if current_model.starts_with("openrouter/") {
         "kilo::openrouter/free"
     } else if current_model.starts_with("cohere/") {
@@ -8754,11 +8732,11 @@ mod default_provider_tests {
     #[test]
     fn default_model_fallback_chain_order() {
         assert_eq!(
-            next_default_fallback_model("nioxs::nio-cuda"),
+            next_default_fallback_model("nioxs::orca-nano"),
             Some("kilo::openrouter/free")
         );
         assert_eq!(
-            next_default_fallback_model("nio-cuda"),
+            next_default_fallback_model("orca-nano"),
             Some("kilo::openrouter/free")
         );
         assert_eq!(
@@ -8774,150 +8752,85 @@ mod default_provider_tests {
             Some("kilo::kilo-auto/free")
         );
         assert_eq!(next_default_fallback_model("kilo::kilo-auto/free"), None);
-        assert_eq!(next_default_fallback_model("nioxs::nio-nano"), None);
+        assert_eq!(next_default_fallback_model("nioxs::rhino"), None);
         assert_eq!(next_default_fallback_model("mock"), None);
     }
 
     #[test]
     fn model_priority_rank_ranks_openrouter_mini_code_stepfun_and_auto_free_first() {
-        assert_eq!(model_priority_rank("nioxs::nio-cuda"), 0);
-        assert_eq!(model_priority_rank("nio-cuda"), 0);
-        assert_eq!(model_priority_rank("nioxs::nio-ray"), 1);
-        assert_eq!(model_priority_rank("openrouter/free"), 8);
-        assert_eq!(model_priority_rank("cohere/north-mini-code:free"), 9);
-        assert_eq!(model_priority_rank("stepfun/step-5-preview-free"), 10);
-        assert_eq!(model_priority_rank("kilo-auto/free"), 11);
-        assert_eq!(model_priority_rank("other-model"), 13);
+        assert_eq!(model_priority_rank("nioxs::orca-nano"), 0);
+        assert_eq!(model_priority_rank("orca-nano"), 0);
+        assert_eq!(model_priority_rank("nioxs::orca-xs"), 1);
+        assert_eq!(model_priority_rank("openrouter/free"), 15);
+        assert_eq!(model_priority_rank("cohere/north-mini-code:free"), 16);
+        assert_eq!(model_priority_rank("stepfun/step-5-preview-free"), 17);
+        assert_eq!(model_priority_rank("kilo-auto/free"), 18);
+        assert_eq!(model_priority_rank("other-model"), 20);
     }
 
     #[test]
     fn nioxs_fleet_models_lookup() {
-        assert!(find_nioxs_fleet_model("nio-viper").is_some());
-        assert!(find_nioxs_fleet_model("nioxs::nio-viper").is_some());
+        assert!(find_nioxs_fleet_model("orca-nano").is_some());
+        assert!(find_nioxs_fleet_model("nioxs::orca-nano").is_some());
         assert_eq!(
-            find_nioxs_fleet_model("nioxs::nio-viper").unwrap().filename,
-            "nio-viper-ast.Q4_0.gguf"
+            find_nioxs_fleet_model("nioxs::orca-nano").unwrap().filename,
+            "orca-nano-lead-0.5b-q4_k_m.gguf"
         );
-        assert!(find_nioxs_fleet_model("nio-manta").is_some());
-        assert!(find_nioxs_fleet_model("nioxs::nio-manta").is_some());
+        assert!(find_nioxs_fleet_model("rhino").is_some());
+        assert!(find_nioxs_fleet_model("nioxs::rhino").is_some());
         assert_eq!(
-            find_nioxs_fleet_model("nioxs::nio-manta").unwrap().filename,
-            "nio-manta-ast.Q4_0.gguf"
+            find_nioxs_fleet_model("nioxs::rhino").unwrap().filename,
+            "rhino-lead-1.7b-q4_k_m.gguf"
         );
+        assert!(find_nioxs_fleet_model("nio-cuda").is_none());
         assert!(find_nioxs_fleet_model("unknown-model").is_none());
     }
 }
 
-fn builtin_nioxs_model_choices() -> Vec<ModelChoice> {
-    let viper_tag =
-        if find_nioxs_fleet_model("nio-viper").is_some_and(is_nioxs_fleet_model_available) {
-            " · ready"
-        } else {
-            " · download required"
-        };
-    let manta_tag =
-        if find_nioxs_fleet_model("manta").or_else(|| find_nioxs_fleet_model("nio-manta")).is_some_and(is_nioxs_fleet_model_available) {
-            " · ready"
-        } else {
-            " · download required"
-        };
-    let ray_tag = if find_nioxs_fleet_model("nio-ray").is_some_and(is_nioxs_fleet_model_available) {
-        " · ready"
-    } else {
-        " · download required"
-    };
-    let cuda_tag = if find_nioxs_fleet_model("nio-cuda").is_some_and(is_nioxs_fleet_model_available)
-    {
-        " · ready"
-    } else {
-        " · download required"
-    };
-    let skate_tag =
-        if find_nioxs_fleet_model("skate").is_some_and(is_nioxs_fleet_model_available) {
-            " · ready"
-        } else {
-            " · download required"
-        };
-    let beluga_tag =
-        if find_nioxs_fleet_model("beluga").is_some_and(is_nioxs_fleet_model_available) {
-            " · ready"
-        } else {
-            " · download required"
-        };
+fn is_legacy_nioxs_model(id: &str) -> bool {
+    let clean = id.strip_prefix("nioxs::").unwrap_or(id);
+    matches!(
+        clean,
+        "beluga"
+            | "blue"
+            | "manta"
+            | "skate"
+            | "viper"
+            | "nano"
+            | "micro"
+            | "mask"
+            | "mini"
+            | "nio-beluga"
+            | "nio-manta"
+            | "nio-skate"
+            | "nio-ray"
+            | "nio-cuda"
+            | "nio-viper"
+            | "nio-nano"
+            | "nio-micro"
+            | "nio-mask"
+            | "nio-mini"
+    ) || clean.starts_with("fin-")
+}
 
-    vec![
-        ModelChoice {
-            name: format!("Beluga — Sovereign Lead Architect (28L, < 295 MB RAM){beluga_tag}"),
-            id: "beluga".into(),
-            gateway: "nioxs".into(),
-            gateway_label: "NioXS".into(),
-            free: true,
-        },
-        ModelChoice {
-            name: format!("Manta — Systems Guru & DAG Architect (24L, < 235 MB RAM){manta_tag}"),
-            id: "manta".into(),
-            gateway: "nioxs".into(),
-            gateway_label: "NioXS".into(),
-            free: true,
-        },
-        ModelChoice {
-            name: format!("Skate — Resident Micro-Guru & Edge Companion (< 50 MB RAM){skate_tag}"),
-            id: "skate".into(),
-            gateway: "nioxs".into(),
-            gateway_label: "NioXS".into(),
-            free: true,
-        },
-        ModelChoice {
-            name: format!("NioCuda — Tactical Swarm Conductor & Orchestrator{cuda_tag}"),
-            id: "nio-cuda".into(),
-            gateway: "nioxs".into(),
-            gateway_label: "NioXS".into(),
-            free: true,
-        },
-        ModelChoice {
-            name: format!("NioRay — Keystroke Predator (Streaming Reflex 24L, < 86 MB RAM){ray_tag}"),
-            id: "nio-ray".into(),
-            gateway: "nioxs".into(),
-            gateway_label: "NioXS".into(),
-            free: true,
-        },
-        ModelChoice {
-            name: format!("NioViper — Tactical Striker (Shell Reflex 8L, < 47 MB RAM){viper_tag}"),
-            id: "nio-viper".into(),
-            gateway: "nioxs".into(),
-            gateway_label: "NioXS".into(),
-            free: true,
-        },
-        ModelChoice {
-            name: "NioNano — Intent Reflex & MicroLM (~0.5M, sub-0.1ms) · ready".into(),
-            id: "nio-nano".into(),
-            gateway: "nioxs".into(),
-            gateway_label: "NioXS".into(),
-            free: true,
-        },
-        ModelChoice {
-            name: "NioMicro — Contextual Policy Decision Arbiter (5.0M / cluster) · ready".into(),
-            id: "nio-micro".into(),
-            gateway: "nioxs".into(),
-            gateway_label: "NioXS".into(),
-            free: true,
-        },
-        ModelChoice {
-            name: "NioMask — Byte-Stream Privacy & Secret Redactor (1.1M, sub-0.2ms) · ready"
-                .into(),
-            id: "nio-mask".into(),
-            gateway: "nioxs".into(),
-            gateway_label: "NioXS".into(),
-            free: true,
-        },
-        ModelChoice {
-            name: "NioMini — Predictive Defect & Quality Forecaster (7.1M, sub-5ms) · ready".into(),
-            id: "nio-mini".into(),
-            gateway: "nioxs".into(),
-            gateway_label: "NioXS".into(),
-            free: true,
-        },
-    ]
+fn builtin_nioxs_model_choices() -> Vec<ModelChoice> {
+    NIOXS_FLEET_MODELS
+        .iter()
+        .map(|info| {
+            let tag = if is_nioxs_fleet_model_available(info) {
+                " · ready"
+            } else {
+                " · download required"
+            };
+            ModelChoice {
+                name: format!("{}{tag}", info.name),
+                id: info.id.into(),
+                gateway: "nioxs".into(),
+                gateway_label: "NioXS".into(),
+                free: true,
+            }
+        })
+        .collect()
 }
 
 async fn fetch_model_choices(options: &Options) -> Result<Vec<ModelChoice>, String> {
@@ -8942,11 +8855,22 @@ async fn fetch_model_choices(options: &Options) -> Result<Vec<ModelChoice>, Stri
         }
         let key = model_api_key(options, &provider.id).or(provider.api_key.clone());
         match fetch_models(&client, &provider.base_url, key.as_deref()).await {
-            Ok(catalog) => choices.extend(choices_from_catalog(
-                catalog.data,
-                &provider.id,
-                &provider.name,
-            )),
+            Ok(catalog) => {
+                let items = choices_from_catalog(
+                    catalog.data,
+                    &provider.id,
+                    &provider.name,
+                );
+                if provider.id == "nioxs" {
+                    choices.extend(
+                        items
+                            .into_iter()
+                            .filter(|c| !is_legacy_nioxs_model(&c.id)),
+                    );
+                } else {
+                    choices.extend(items);
+                }
+            }
             Err(error) => {
                 if provider.id == "nioxs" {
                     // Inject built-in NioXS fleet catalog so local models are always available
@@ -8989,38 +8913,29 @@ async fn fetch_model_choices(options: &Options) -> Result<Vec<ModelChoice>, Stri
 }
 
 fn model_priority_rank(id: &str) -> usize {
-    if id == "beluga" || id == "nioxs::beluga" || id == "nio-beluga" || id == "nioxs::nio-beluga" {
-        0
-    } else if id == "manta" || id == "nioxs::manta" || id == "nio-manta" || id == "nioxs::nio-manta" {
-        1
-    } else if id == "skate" || id == "nioxs::skate" || id == "nio-skate" || id == "nioxs::nio-skate" {
-        2
-    } else if id == "nio-cuda" || id == "nioxs::nio-cuda" {
-        3
-    } else if id == "nio-ray" || id == "nioxs::nio-ray" {
-        4
-    } else if id == "nio-viper" || id == "nioxs::nio-viper" {
-        5
-    } else if id == "nio-nano" || id == "nioxs::nio-nano" {
-        6
-    } else if id == "nio-micro" || id == "nioxs::nio-micro" {
-        7
-    } else if id == "nio-mask" || id == "nioxs::nio-mask" {
-        8
-    } else if id == "nio-mini" || id == "nioxs::nio-mini" {
-        9
-    } else if id == "openrouter/free" || id == "kilo::openrouter/free" {
-        8
-    } else if id == "cohere/north-mini-code:free" || id == "kilo::cohere/north-mini-code:free" {
-        9
-    } else if id == "stepfun/step-5-preview-free" || id == "kilo::stepfun/step-5-preview-free" {
-        10
-    } else if id == "kilo-auto/free" || id == "kilo::kilo-auto/free" {
-        11
-    } else if id.starts_with("nioxs::") || id.starts_with("nio-") {
-        12
-    } else {
-        13
+    let clean = id.strip_prefix("nioxs::").unwrap_or(id);
+    match clean {
+        "orca-nano" => 0,
+        "orca-xs" => 1,
+        "orca-mini" => 2,
+        "rhino" => 3,
+        "rhino-pro" => 4,
+        "rhino-flash" => 5,
+        "rhino-pro-flash" => 6,
+        "rhino-max" => 7,
+        "rhino-pro-max" => 8,
+        "mink-1.5b" => 9,
+        "mink-s" => 10,
+        "mink-xs" => 11,
+        "mink-pro-3b" => 12,
+        "owl" => 13,
+        "owl-xs" => 14,
+        "openrouter/free" | "kilo::openrouter/free" => 15,
+        "cohere/north-mini-code:free" | "kilo::cohere/north-mini-code:free" => 16,
+        "stepfun/step-5-preview-free" | "kilo::stepfun/step-5-preview-free" => 17,
+        "kilo-auto/free" | "kilo::kilo-auto/free" => 18,
+        _ if id.starts_with("nioxs::") => 19,
+        _ => 20,
     }
 }
 
@@ -13586,7 +13501,12 @@ fn split_model_selector(model: &str) -> Result<(Option<&str>, &str), String> {
         Ok((Some("kilo"), model_id))
     } else if let Some(model_id) = model.strip_prefix("openrouter/") {
         Ok((Some("openrouter"), model_id))
-    } else if model.starts_with("nio-") || find_nioxs_fleet_model(model).is_some() {
+    } else if model.starts_with("orca-")
+        || model.starts_with("mink-")
+        || model.starts_with("owl")
+        || model.starts_with("rhino")
+        || find_nioxs_fleet_model(model).is_some()
+    {
         Ok((Some("nioxs"), model))
     } else {
         Ok((None, model))
