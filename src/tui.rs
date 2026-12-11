@@ -1498,7 +1498,13 @@ impl State {
         )
         .map_err(|e| e.to_string())?;
         if resized {
-            queue!(output, MoveTo(0, 0), Clear(ClearType::All)).map_err(|e| e.to_string())?;
+            queue!(
+                output,
+                Clear(ClearType::Purge),
+                Clear(ClearType::All),
+                MoveTo(0, 0)
+            )
+            .map_err(|e| e.to_string())?;
         }
         for (row, line) in frame_rows.iter().enumerate() {
             if resized || recolored || self.frame_rows.get(row) != Some(line) {

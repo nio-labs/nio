@@ -1592,23 +1592,26 @@ async fn ensure_nioxs_model_downloaded(
     let target_path = dir.join(info.filename);
     let size_mb = info.size_bytes as f64 / (1024.0 * 1024.0);
 
-    let display_path = if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-        if let Ok(rel) = target_path.strip_prefix(&home) {
+    let display_dir = if let Some(home) = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+    {
+        if let Ok(rel) = dir.strip_prefix(&home) {
             format!("~/{}", rel.display())
         } else {
-            target_path.display().to_string()
+            dir.display().to_string()
         }
     } else {
-        target_path.display().to_string()
+        dir.display().to_string()
     };
 
-    let action = format!("download {} ({size_mb:.1} MiB)", info.name);
+    let action = format!("download {} (~{size_mb:.1} MiB)", info.name);
     let summary = format!(
-        "Model '{}' is not downloaded locally ({size_mb:.1} MiB)",
+        "Model '{}' is not downloaded locally (~{size_mb:.1} MiB)",
         info.name
     );
     let details = format!(
-        "Nio needs local weights for '{}' ({size_mb:.1} MiB) to run offline MicroLM inference. Download it now to {display_path}?",
+        "Nio needs local NioXS weights for '{}' (~{size_mb:.1} MiB) in {display_dir}. Download now?",
         info.name
     );
 
@@ -1616,6 +1619,31 @@ async fn ensure_nioxs_model_downloaded(
         return Err(format!(
             "Model '{}' download cancelled by user. Choose another model with :model.",
             info.name
+        ));
+    }
+
+    if let Some(nioxs_bin) = find_nioxs_binary().or_else(auto_install_nioxs) {
+        emit_status(
+            options,
+            "downloading",
+            &format!("Pulling {} via NioXS...", info.name),
+        );
+        let status = std::process::Command::new(&nioxs_bin)
+            .args(["pull", info.id])
+            .status()
+            .map_err(|e| format!("failed to run nioxs pull {}: {e}", info.id))?;
+        if status.success() {
+            emit_status(
+                options,
+                "working",
+                &format!("{} downloaded and ready", info.name),
+            );
+            return Ok(());
+        }
+        return Err(format!(
+            "nioxs pull {} failed (exit code {:?})",
+            info.id,
+            status.code()
         ));
     }
 
