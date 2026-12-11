@@ -1628,10 +1628,45 @@ async fn ensure_nioxs_model_downloaded(
             "downloading",
             &format!("Pulling {} via NioXS...", info.name),
         );
-        let status = std::process::Command::new(&nioxs_bin)
-            .args(["pull", info.id])
-            .status()
+        let mut child = tokio::process::Command::new(&nioxs_bin)
+            .args(["pull", info.id, "-y"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
             .map_err(|e| format!("failed to run nioxs pull {}: {e}", info.id))?;
+
+        let stdout = child.stdout.take();
+        let reader_handle = stdout.map(|mut out| {
+            let opts = options.clone();
+            let label = info.name;
+            tokio::spawn(async move {
+                use tokio::io::AsyncReadExt;
+                let mut buf = [0u8; 1024];
+                let mut pending = String::new();
+                while let Ok(n) = out.read(&mut buf).await {
+                    if n == 0 {
+                        break;
+                    }
+                    pending.push_str(&String::from_utf8_lossy(&buf[..n]));
+                    while let Some(pos) = pending.find(['\r', '\n']) {
+                        let line = pending[..pos].trim().to_string();
+                        pending.drain(..=pos);
+                        if !line.is_empty() && !line.starts_with(['┌', '│', '└']) {
+                            emit_status(&opts, "downloading", &format!("{label}: {line}"));
+                        }
+                    }
+                }
+            })
+        });
+
+        let status = child
+            .wait()
+            .await
+            .map_err(|e| format!("failed waiting for nioxs pull {}: {e}", info.id))?;
+        if let Some(h) = reader_handle {
+            let _ = h.await;
+        }
         if status.success() {
             emit_status(
                 options,
