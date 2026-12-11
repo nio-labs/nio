@@ -8823,9 +8823,13 @@ mod default_provider_tests {
 }
 
 fn is_legacy_nioxs_model(id: &str) -> bool {
-    let clean = id.strip_prefix("nioxs::").unwrap_or(id);
+    let clean = id
+        .strip_prefix("nioxs::")
+        .unwrap_or(id)
+        .to_ascii_lowercase()
+        .replace('_', "-");
     matches!(
-        clean,
+        clean.as_str(),
         "beluga"
             | "blue"
             | "manta"
@@ -8834,7 +8838,6 @@ fn is_legacy_nioxs_model(id: &str) -> bool {
             | "cheetah"
             | "fox"
             | "rabbit"
-            | "fin"
             | "viper"
             | "nano"
             | "micro"
@@ -8850,7 +8853,8 @@ fn is_legacy_nioxs_model(id: &str) -> bool {
             | "nio-micro"
             | "nio-mask"
             | "nio-mini"
-    ) || clean.starts_with("fin-")
+    ) || clean == "fin"
+        || clean.starts_with("fin-")
 }
 
 fn builtin_nioxs_model_choices() -> Vec<ModelChoice> {
