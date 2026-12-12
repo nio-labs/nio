@@ -34,6 +34,7 @@ pub async fn command(options: &Options) -> Result<(), String> {
     let mut flag_issue = None;
     let mut flag_attempt = None;
     let mut flag_why = None;
+    let mut flag_interactive = false;
 
     let mut i = if sub.is_some() && !sub.unwrap().starts_with('-') {
         1
@@ -66,6 +67,9 @@ pub async fn command(options: &Options) -> Result<(), String> {
         } else if arg == "--why" && i + 1 < args.len() {
             flag_why = Some(args[i + 1].clone());
             i += 2;
+        } else if arg == "--interactive" || arg == "-i" {
+            flag_interactive = true;
+            i += 1;
         } else {
             i += 1;
         }
@@ -83,13 +87,13 @@ pub async fn command(options: &Options) -> Result<(), String> {
             let agent = flag_agent.unwrap_or_else(|| "agy".to_string());
             let model = flag_model.as_deref();
             let goal = flag_goal.as_deref();
-            run_bridge_agent(&db, &agent, model, goal, None, false).await
+            run_bridge_agent(&db, &agent, model, goal, None, flag_interactive).await
         }
         None => {
             let agent = flag_agent.unwrap_or_else(|| "agy".to_string());
             let model = flag_model.as_deref();
             let goal = flag_goal.as_deref();
-            run_bridge_agent(&db, &agent, model, goal, None, false).await
+            run_bridge_agent(&db, &agent, model, goal, None, flag_interactive).await
         }
 
         Some("resume") => {
@@ -98,7 +102,7 @@ pub async fn command(options: &Options) -> Result<(), String> {
                 let agent = flag_agent.unwrap_or_else(|| "agy".to_string());
                 let model = flag_model.as_deref();
                 let goal = flag_goal.as_deref();
-                run_bridge_agent(&db, &agent, model, goal, Some(id), false).await
+                run_bridge_agent(&db, &agent, model, goal, Some(id), flag_interactive).await
             } else {
                 prompt_resume_session(&db).await
             }
