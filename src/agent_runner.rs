@@ -304,12 +304,11 @@ pub fn run_agent_interactive(
             }
         }
         "kilo" | "kilocode" => {
+            if let Some(m) = model {
+                cmd.arg("-m").arg(m);
+            }
             if let Some(prompt) = initial_prompt.filter(|p| !p.trim().is_empty()) {
-                cmd.arg("run").arg("-i");
-                if let Some(m) = model {
-                    cmd.arg("-m").arg(m);
-                }
-                cmd.arg(prompt);
+                cmd.arg("--prompt").arg(prompt);
             }
         }
         "copilot" => {
@@ -354,12 +353,11 @@ pub fn run_agent_interactive(
             }
         }
         "opencode" => {
+            if let Some(m) = model {
+                cmd.arg("-m").arg(m);
+            }
             if let Some(prompt) = initial_prompt.filter(|p| !p.trim().is_empty()) {
-                cmd.arg("run").arg("-i");
-                if let Some(m) = model {
-                    cmd.arg("-m").arg(m);
-                }
-                cmd.arg(prompt);
+                cmd.arg("--prompt").arg(prompt);
             }
         }
         "cursor" | "continue" | "plandex" | "devin" | "amazon-q" => {
