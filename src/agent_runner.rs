@@ -56,51 +56,74 @@ pub fn detect_agents() -> Vec<DetectedAgent> {
 }
 
 pub fn find_binary(name: &str) -> Option<PathBuf> {
+    let candidate_names: Vec<String> = if cfg!(windows) && !name.contains('.') {
+        vec![
+            format!("{name}.exe"),
+            format!("{name}.cmd"),
+            format!("{name}.bat"),
+            name.to_string(),
+        ]
+    } else {
+        vec![name.to_string()]
+    };
+
     // 1. Check PATH environment variable
     if let Ok(path_var) = env::var("PATH") {
         for dir in env::split_paths(&path_var) {
-            let candidate = dir.join(name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
-    }
-
-    // 2. Check standard system directories
-    let mut fallbacks = Vec::new();
-    fallbacks.push(PathBuf::from("/opt/homebrew/bin").join(name));
-    fallbacks.push(PathBuf::from("/usr/local/bin").join(name));
-    fallbacks.push(PathBuf::from("/usr/bin").join(name));
-
-    if let Ok(home) = env::var("HOME") {
-        let home_path = PathBuf::from(&home);
-        fallbacks.push(home_path.join(".local/bin").join(name));
-        fallbacks.push(home_path.join(".cargo/bin").join(name));
-        fallbacks.push(home_path.join(".kilo/bin").join(name));
-        fallbacks.push(home_path.join(".opencode/bin").join(name));
-        fallbacks.push(home_path.join(".claude/bin").join(name));
-        fallbacks.push(home_path.join(".claude/local/bin").join(name));
-        fallbacks.push(home_path.join(".npm-global/bin").join(name));
-        fallbacks.push(home_path.join(".yarn/bin").join(name));
-        fallbacks.push(home_path.join(".bun/bin").join(name));
-        fallbacks.push(home_path.join(".gemini/antigravity-cli/bin").join(name));
-        fallbacks.push(home_path.join(".gemini/bin").join(name));
-
-        // Scan NVM node versions directory (e.g. ~/.nvm/versions/node/v*/bin)
-        let nvm_node_dir = home_path.join(".nvm/versions/node");
-        if let Ok(entries) = fs::read_dir(&nvm_node_dir) {
-            for entry in entries.flatten() {
-                let bin_candidate = entry.path().join("bin").join(name);
-                if bin_candidate.is_file() {
-                    return Some(bin_candidate);
+            for cname in &candidate_names {
+                let candidate = dir.join(cname);
+                if candidate.is_file() {
+                    return Some(candidate);
                 }
             }
         }
     }
 
-    for candidate in fallbacks {
-        if candidate.is_file() {
-            return Some(candidate);
+    // 2. Check standard system directories
+    let mut dirs = vec![
+        PathBuf::from("/opt/homebrew/bin"),
+        PathBuf::from("/usr/local/bin"),
+        PathBuf::from("/usr/bin"),
+    ];
+
+    if let Some(home_path) = env::var_os("HOME")
+        .or_else(|| env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+    {
+        dirs.push(home_path.join(".local/bin"));
+        dirs.push(home_path.join(".cargo/bin"));
+        dirs.push(home_path.join(".kilo/bin"));
+        dirs.push(home_path.join(".opencode/bin"));
+        dirs.push(home_path.join(".claude/bin"));
+        dirs.push(home_path.join(".claude/local/bin"));
+        dirs.push(home_path.join(".npm-global/bin"));
+        dirs.push(home_path.join(".yarn/bin"));
+        dirs.push(home_path.join(".bun/bin"));
+        dirs.push(home_path.join(".gemini/antigravity-cli/bin"));
+        dirs.push(home_path.join(".gemini/bin"));
+
+        // Scan NVM node versions directory (e.g. ~/.nvm/versions/node/v*/bin)
+        let nvm_node_dir = home_path.join(".nvm/versions/node");
+        if let Ok(entries) = fs::read_dir(&nvm_node_dir) {
+            for entry in entries.flatten() {
+                dirs.push(entry.path().join("bin"));
+            }
+        }
+    }
+
+    if let Some(local_app_data) = env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        dirs.push(local_app_data.join("agy/bin"));
+    }
+    if let Some(app_data) = env::var_os("APPDATA").map(PathBuf::from) {
+        dirs.push(app_data.join("npm"));
+    }
+
+    for dir in dirs {
+        for cname in &candidate_names {
+            let candidate = dir.join(cname);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
         }
     }
 
@@ -110,6 +133,14 @@ pub fn find_binary(name: &str) -> Option<PathBuf> {
     }
 
     None
+}
+
+fn is_windows_batch(binary: &std::path::Path) -> bool {
+    cfg!(windows)
+        && binary
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
 }
 
 /// Prepares full prompt by injecting NioDB context handoff manifest if available.
@@ -230,7 +261,13 @@ pub fn run_agent_interactive(
         format!("Binary for '{agent_id}' not found in PATH or standard agent locations")
     })?;
 
-    let mut cmd = std::process::Command::new(binary);
+    let mut cmd = if is_windows_batch(&binary) {
+        let mut c = std::process::Command::new("cmd");
+        c.arg("/C").arg(&binary);
+        c
+    } else {
+        std::process::Command::new(&binary)
+    };
     cmd.stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
@@ -359,7 +396,13 @@ pub async fn run_agent_streaming(
         format!("Binary for '{agent_id}' not found in PATH or standard agent locations")
     })?;
 
-    let mut cmd = Command::new(&binary);
+    let mut cmd = if is_windows_batch(&binary) {
+        let mut c = Command::new("cmd");
+        c.arg("/C").arg(&binary);
+        c
+    } else {
+        Command::new(&binary)
+    };
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
     match agent_id {
