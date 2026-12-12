@@ -267,6 +267,7 @@ fn render_lines_flicker_free(
     target_cursor: Option<(u16, u16)>,
 ) -> Result<(), String> {
     let mut buf = Vec::<u8>::from(*b"\x1b[?2026h");
+    queue!(buf, Hide).map_err(|e| e.to_string())?;
     if screen.rows > 0 {
         if screen.cursor_row > 0 {
             queue!(buf, MoveUp(screen.cursor_row))
