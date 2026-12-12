@@ -26,6 +26,7 @@ async fn read_output(reader: impl AsyncRead + Unpin, limit: usize) -> Result<Vec
     Ok(bytes)
 }
 
+#[allow(dead_code)]
 struct ProcessGroup(Option<u32>);
 impl Drop for ProcessGroup {
     fn drop(&mut self) {

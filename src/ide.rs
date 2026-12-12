@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 pub fn ide_bin_dir() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME")

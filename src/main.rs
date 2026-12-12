@@ -5,6 +5,7 @@ mod documents;
 mod extra_tools;
 mod ide;
 mod inline_queue;
+mod mcp;
 mod niodb;
 mod persona;
 mod plugin_process;
@@ -1683,10 +1684,23 @@ async fn ensure_nioxs_model_downloaded(
                     })
                     .count()
             };
-            while let Ok(n) = out.read(&mut buf).await {
-                if n == 0 {
-                    break;
+            loop {
+                if CTRL_C_COUNT.load(Ordering::SeqCst) > 0 {
+                    let _ = child.kill().await;
+                    let _ = child.wait().await;
+                    return Err(format!("{} download cancelled by user", info.name));
                 }
+                let n = match tokio::time::timeout(
+                    std::time::Duration::from_millis(200),
+                    out.read(&mut buf),
+                )
+                .await
+                {
+                    Ok(Ok(0)) => break,
+                    Ok(Ok(n)) => n,
+                    Ok(Err(_)) => break,
+                    Err(_) => continue,
+                };
                 pending.push_str(&String::from_utf8_lossy(&buf[..n]));
                 while let Some(pos) = pending.find(['\r', '\n']) {
                     let line = pending[..pos].trim().to_string();
@@ -2299,23 +2313,38 @@ fn agent_tools(mode: &str) -> Value {
     let Some(tools) = tools.as_array() else {
         return json!([]);
     };
-    Value::Array(
-        tools
-            .iter()
-            .filter(|tool| {
-                mode_allows_changes(mode)
-                    || tool["function"]["name"] != "write_file"
-                        && tool["function"]["name"] != "patch_file"
-                        && tool["function"]["name"] != "run_command"
-                        && tool["function"]["name"] != "terminal_start"
-                        && tool["function"]["name"] != "terminal_read"
-                        && tool["function"]["name"] != "terminal_cancel"
-                        && tool["function"]["name"] != "manage_plugin"
-                        && tool["function"]["name"] != "run_snippet"
-            })
-            .cloned()
-            .collect(),
-    )
+    let mut out: Vec<Value> = tools
+        .iter()
+        .filter(|tool| {
+            mode_allows_changes(mode)
+                || tool["function"]["name"] != "write_file"
+                    && tool["function"]["name"] != "patch_file"
+                    && tool["function"]["name"] != "run_command"
+                    && tool["function"]["name"] != "terminal_start"
+                    && tool["function"]["name"] != "terminal_read"
+                    && tool["function"]["name"] != "terminal_cancel"
+                    && tool["function"]["name"] != "manage_plugin"
+                    && tool["function"]["name"] != "run_snippet"
+        })
+        .cloned()
+        .collect();
+    for m in mcp::cached_mcp_tools() {
+        let is_read_only = matches!(
+            m.remote_name.as_str(),
+            "desk_list" | "pane_list" | "pane_read" | "desk_memory_query"
+        );
+        if mode_allows_changes(mode) || is_read_only {
+            out.push(json!({
+                "type": "function",
+                "function": {
+                    "name": m.qualified_name,
+                    "description": m.description,
+                    "parameters": m.input_schema
+                }
+            }));
+        }
+    }
+    Value::Array(out)
 }
 
 fn mode_allows_changes(mode: &str) -> bool {
@@ -3025,15 +3054,16 @@ fn ask_user_retry_unparseable_tool(options: &Options) -> Result<bool, String> {
 }
 
 fn public_tool(name: &str) -> bool {
-    matches!(
-        name,
-        "read_skill_file"
-            | "list_plugins"
-            | "install_plugin"
-            | "web_fetch"
-            | "ask_user"
-            | "request_build_mode"
-    )
+    name.starts_with("mcp__")
+        || matches!(
+            name,
+            "read_skill_file"
+                | "list_plugins"
+                | "install_plugin"
+                | "web_fetch"
+                | "ask_user"
+                | "request_build_mode"
+        )
 }
 
 fn confirms_build_mode(history: &[Value], prompt: &str) -> bool {
@@ -6360,6 +6390,11 @@ async fn execute_agent_tool(
         "find_files" => extra_tools::find_files(root, args),
         "search_code" => extra_tools::search_code(root, args, &interrupt.cancelled),
         "web_fetch" => extra_tools::web_fetch(args).await,
+        name if name.starts_with("mcp__") => {
+            let tool = mcp::find_mcp_tool(name)
+                .ok_or_else(|| format!("unknown MCP tool '{name}'"))?;
+            mcp::call_mcp_tool(&tool, args.clone()).await
+        }
         "ask_user" => extra_tools::ask_user(args),
         "request_build_mode" => Ok(json!({
             "question":"Switch to Build mode so I can make the requested changes?\n1. Yes, switch to Build\n2. No, keep the current mode",

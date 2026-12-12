@@ -882,7 +882,7 @@ impl Drop for CommandGuard {
 #[cfg(test)]
 mod tests {
     use super::{
-        atomic_write, atomic_write_project, optional_read, preview_for_path, read_bounded,
+        atomic_write, optional_read, preview_for_path, read_bounded,
         trim_history,
     };
     use serde_json::json;

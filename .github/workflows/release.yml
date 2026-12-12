@@ -37,6 +37,9 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             archive: nio-x86_64-pc-windows-msvc.zip
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            archive: nio-aarch64-pc-windows-msvc.zip
 
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +69,7 @@ jobs:
           fi
 
           mkdir -p dist
-          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+          if [ "${{ matrix.os }}" = "windows-latest" ] || [ "${{ matrix.os }}" = "windows-11-arm" ]; then
             cp "$DIR/nio-pdf.exe" "nio-pdf-${{ matrix.target }}.exe"
             cp "$DIR/nio.exe" dist/
             cd dist && 7z a "../${{ matrix.archive }}" nio.exe && cd ..
@@ -126,12 +129,14 @@ jobs:
           test -f nio-aarch64-apple-darwin.tar.gz
           test -f nio-x86_64-apple-darwin.tar.gz
           test -f nio-x86_64-pc-windows-msvc.zip
+          test -f nio-aarch64-pc-windows-msvc.zip
           test -f nio-pdf-x86_64-unknown-linux-gnu
           test -f nio-pdf-aarch64-unknown-linux-gnu
           test -f nio-pdf-aarch64-linux-android
           test -f nio-pdf-aarch64-apple-darwin
           test -f nio-pdf-x86_64-apple-darwin
           test -f nio-pdf-x86_64-pc-windows-msvc.exe
+          test -f nio-pdf-aarch64-pc-windows-msvc.exe
 
       - uses: softprops/action-gh-release@v2
         with:
