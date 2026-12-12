@@ -3422,6 +3422,8 @@ fn project_overview(root: &Path) -> String {
         files.join("\n")
     );
     for name in [
+        "NIO.md",
+        ".nio/NIO.md",
         "README.md",
         "AGENTS.md",
         "Cargo.toml",
@@ -3530,6 +3532,19 @@ fn microlm_project_overview(root: &Path) -> String {
         ));
     } else if let Some(m_type) = manifest_type {
         info.push_str(&format!("\nProject manifest: {m_type}"));
+    }
+    for rules_name in ["NIO.md", ".nio/NIO.md"] {
+        let rules_path = root.join(rules_name);
+        if rules_path.is_file()
+            && let Ok(bytes) = read_bounded(&rules_path, 2048)
+            && let Ok(text) = String::from_utf8(bytes)
+        {
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                info.push_str(&format!("\nProject instructions ({rules_name}):\n{trimmed}"));
+                break;
+            }
+        }
     }
     info
 }
@@ -5329,6 +5344,61 @@ async fn compact_context_if_needed(
     }
     messages.extend(history.iter().cloned());
     Ok(true)
+}
+
+fn compact_history_now(history: &mut Vec<Value>) -> String {
+    if history.is_empty() {
+        return "History is empty; nothing to compact.".to_string();
+    }
+    let before_msgs = history.len();
+    let before_bytes = serialized_context_size(history);
+    compact_tool_messages(history);
+
+    if history.len() > 4
+        && let Some(boundary) = context_compaction_boundary(history)
+        && boundary > 2
+        && boundary < history.len()
+    {
+        let mut highlights = Vec::new();
+        for msg in &history[..boundary] {
+            let role = msg.get("role").and_then(Value::as_str).unwrap_or("");
+            if !matches!(role, "user" | "assistant") {
+                continue;
+            }
+            let text = msg
+                .get("content")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .unwrap_or("");
+            if text.is_empty() {
+                continue;
+            }
+            let snippet = truncate(&text.split_whitespace().collect::<Vec<_>>().join(" "), 160);
+            highlights.push(format!("- {role}: {snippet}"));
+            if highlights.len() >= 12 {
+                break;
+            }
+        }
+        let summary = if highlights.is_empty() {
+            format!("Compacted {boundary} earlier messages.")
+        } else {
+            highlights.join("\n")
+        };
+        let mut compacted = vec![
+            json!({"role":"user", "content":format!("[Nio context summary]\n{summary}")}),
+            json!({"role":"assistant", "content":"I’ll continue using this summary and the recent conversation."}),
+        ];
+        compacted.extend(history[boundary..].iter().cloned());
+        *history = compacted;
+    }
+
+    let after_msgs = history.len();
+    let after_bytes = serialized_context_size(history);
+    format!(
+        "Compacted history: {before_msgs} -> {after_msgs} messages ({:.1} KiB -> {:.1} KiB)",
+        before_bytes as f64 / 1024.0,
+        after_bytes as f64 / 1024.0
+    )
 }
 
 fn flow_failure_reason(flow: &Value) -> Option<String> {
@@ -9530,6 +9600,17 @@ async fn interactive(mut options: Options) -> Result<(), String> {
             }
             continue;
         }
+        if !command_mode && input == ":compact" {
+            let msg = compact_history_now(&mut history);
+            let _ = save_session_history(Some(&session_id), &root, &history, options.project_trusted);
+            println!("{msg}");
+            continue;
+        }
+        if !command_mode && (input == ":mcp" || input.starts_with(":mcp ")) {
+            let refresh = input.trim() == ":mcp refresh";
+            println!("{}", mcp::mcp_status_summary(Some(&root), refresh));
+            continue;
+        }
         if !command_mode && input == ":diff" {
             let mut cmd = std::process::Command::new("git");
             cmd.arg("diff").current_dir(&root);
@@ -10342,19 +10423,21 @@ fn print_prompt_divider() -> Result<(), String> {
         .map_err(|error| format!("writing prompt divider: {error}"))
 }
 
-const COMMANDS: [(&str, &str); 24] = [
+const COMMANDS: [(&str, &str); 26] = [
     (
         ":approval",
         "Toggle automatic approval for writes and commands",
     ),
     (":bash", "Switch to a direct shell prompt"),
     (":clear", "Clear conversation history"),
+    (":compact", "Summarize older turns to free context space"),
     (":continue", "Continue the unfinished task in this session"),
     (":details", "Expand the latest file edit; d toggles details"),
     (":diff", "Show git diff of project changes"),
     (":help", "Show available commands"),
     (":history", "Switch to a saved conversation"),
     (":ide", "Manage NioDE server daemon"),
+    (":mcp", "Inspect or refresh MCP servers (:mcp refresh)"),
     (":model", "Switch model"),
     (":mode", "Choose Ask, Plan, or Build mode"),
     (":path", "Show the current project directory"),
@@ -14129,12 +14212,14 @@ const HELP_INTERACTIVE: &[(&str, &str)] = &[
     ),
     (":bash", "Direct shell prompt; :ai returns"),
     (":clear", "Clear conversation history"),
+    (":compact", "Summarize older turns to free context space"),
     (":continue", "Continue the unfinished task in this session"),
     (":details", "Expand the latest file edit; d toggles details"),
     (":diff", "Show git diff of project changes"),
     (":help", "List commands"),
     (":history", "Switch to a saved conversation"),
     (":ide", "Manage NioDE server daemon"),
+    (":mcp", "Inspect or refresh MCP servers (:mcp refresh)"),
     (":model", "Switch the active model"),
     (":mode", "Choose Ask, Plan, or Build mode"),
     (":path", "Show the current project directory"),

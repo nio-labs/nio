@@ -992,6 +992,8 @@ impl State {
             ":provider-info"=>{self.notice="Add/update providers with nio provider in the inline CLI".into();},
             ":diff"=>{let output=std::process::Command::new("git").arg("diff").current_dir(&self.root).output().map_err(|e|e.to_string())?;let text=String::from_utf8_lossy(&output.stdout).to_string();self.last_diff=Some(text);self.details();},
             ":undo"=>{if self.busy{return Err("stop the response before undoing a file edit".into());}let restored=undo_last_change(&self.root)?;self.add("Undo",restored);},
+            ":compact"=>{if self.busy{return Err("stop the response before compacting history".into());}let summary=compact_history_now(&mut self.history);save_session_history(Some(&self.session),&self.root,&self.history,options.project_trusted)?;self.add("Compact",summary);},
+            ":mcp"=>{let refresh=argument.trim()=="refresh";let summary=mcp::mcp_status_summary(Some(&self.root),refresh);self.add("MCP",summary);},
             ":quit" | ":q" | ":exit" => return Ok(true),
             ":stop" => { if let Some(cancel) = &self.cancel { cancel.store(true, Ordering::SeqCst); if let Some(sender) = &self.approval_sender { let _ = sender.send(false); } if let Some(sender) = &self.question_sender { let _ = sender.send(None); } } QUEUE_PAUSED.store(true, Ordering::SeqCst); self.notice = "Stopping; pending messages preserved".into(); },
             ":queue" => {
