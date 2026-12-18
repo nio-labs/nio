@@ -7778,6 +7778,10 @@ async fn run_agent_turn_inner(
     let (assistant_name, persona_section) = persona::format_persona_prompt(&user_config.persona);
     let is_local_microlm = (gateway == Some("nioxs") || gateway.is_none())
         && (model_id.starts_with("nio-")
+            || model_id.starts_with("mink")
+            || model_id.starts_with("orca")
+            || model_id.starts_with("owl")
+            || model_id.starts_with("rhino")
             || matches!(
                 model_id,
                 "beluga" | "manta" | "skate" | "cuda" | "ray" | "viper" | "echo" | "fin"

@@ -394,7 +394,7 @@ impl Live {
     fn stream(&mut self, text: &str) -> Result<(), String> {
         let formatted = self
             .formatter
-            .get_or_insert_with(|| MarkdownFormatter::new(false))
+            .get_or_insert_with(|| MarkdownFormatter::new(true))
             .push(text);
         self.append_formatted(&formatted, false)
     }
