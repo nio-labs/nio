@@ -394,7 +394,12 @@ impl Live {
     fn stream(&mut self, text: &str) -> Result<(), String> {
         let formatted = self
             .formatter
-            .get_or_insert_with(|| MarkdownFormatter::new(true))
+            .get_or_insert_with(|| {
+                let mut fmt = MarkdownFormatter::new(true);
+                let width = terminal::size().map(|(w, _)| w as usize).unwrap_or(80);
+                fmt.wrap_width = width.saturating_sub(RESPONSE_INDENT_WIDTH + 2).max(20);
+                fmt
+            })
             .push(text);
         self.append_formatted(&formatted, false)
     }
@@ -473,9 +478,7 @@ impl Live {
         let messages = snapshot();
         self.selected = self.selected.min(messages.len().saturating_sub(1));
         let mut lines = Vec::new();
-        if !self.pending.trim().is_empty() {
-            lines.push(clip_terminal_text(&self.pending, width.saturating_sub(1)));
-        } else if self.thinking_started && !self.thinking_pending.trim().is_empty() {
+        if self.thinking_started && !self.thinking_pending.trim().is_empty() {
             lines.push(clip_terminal_text(
                 &format!("\x1b[2m{}\x1b[0m", self.thinking_pending.trim_end()),
                 width.saturating_sub(1),
