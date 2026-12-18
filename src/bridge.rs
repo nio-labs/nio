@@ -410,13 +410,14 @@ async fn run_bridge_agent(
         );
     }
 
-    if goal.is_some() && !interactive {
+    if let Some(task_goal) = goal
+        && !interactive
+    {
         // Fetch handoff manifest if session exists
-        let task_goal = goal.unwrap();
         let manifest_val = get_bridge_manifest(db, &session_id).await.ok();
         let prompt_with_context = format_handoff_prompt(task_goal, manifest_val.as_ref());
 
-        let tag = format!("{agent}");
+        let tag = agent.to_string();
         let (exit_code, output) =
             run_agent_streaming(agent, model, &prompt_with_context, Some(&tag)).await?;
 
@@ -554,12 +555,12 @@ async fn show_manifest(db: &NioDbClient, session_id: &str) -> Result<(), String>
 }
 
 fn normalize_session_value(mut s: Value) -> Value {
-    if let Some(data) = s.get("data").and_then(Value::as_object).cloned() {
-        if let Some(obj) = s.as_object_mut() {
-            for (k, v) in data {
-                if !obj.contains_key(&k) || obj.get(&k).map_or(true, |val| val.is_null()) {
-                    obj.insert(k, v);
-                }
+    if let Some(data) = s.get("data").and_then(Value::as_object).cloned()
+        && let Some(obj) = s.as_object_mut()
+    {
+        for (k, v) in data {
+            if !obj.contains_key(&k) || obj.get(&k).is_none_or(|val| val.is_null()) {
+                obj.insert(k, v);
             }
         }
     }
@@ -568,9 +569,7 @@ fn normalize_session_value(mut s: Value) -> Value {
 
 fn extract_session_timestamp(session: &Value) -> u64 {
     let parse_iso = |iso: &str| -> Option<u64> {
-        let parts: Vec<&str> = iso
-            .split(|c| c == 'T' || c == 'Z' || c == '-' || c == ':' || c == '.')
-            .collect();
+        let parts: Vec<&str> = iso.split(['T', 'Z', '-', ':', '.']).collect();
         if parts.len() < 6 {
             return None;
         }
@@ -602,7 +601,7 @@ fn extract_session_timestamp(session: &Value) -> u64 {
             };
         }
         let month_days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-        let is_leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+        let is_leap = y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
         for month in 1..m {
             days += month_days[(month - 1) as usize];
             if month == 2 && is_leap {
@@ -615,20 +614,20 @@ fn extract_session_timestamp(session: &Value) -> u64 {
         Some(total_s * 1000 + ms)
     };
 
-    if let Some(updated) = session.get("updated_at").and_then(Value::as_str) {
-        if let Some(ts) = parse_iso(updated) {
-            return ts;
-        }
+    if let Some(updated) = session.get("updated_at").and_then(Value::as_str)
+        && let Some(ts) = parse_iso(updated)
+    {
+        return ts;
     }
-    if let Some(created) = session.get("created_at").and_then(Value::as_str) {
-        if let Some(ts) = parse_iso(created) {
-            return ts;
-        }
+    if let Some(created) = session.get("created_at").and_then(Value::as_str)
+        && let Some(ts) = parse_iso(created)
+    {
+        return ts;
     }
-    if let Some(id) = session.get("id").and_then(Value::as_str) {
-        if id.starts_with("bridge_local_") {
-            return id["bridge_local_".len()..].parse().unwrap_or(0);
-        }
+    if let Some(id) = session.get("id").and_then(Value::as_str)
+        && id.starts_with("bridge_local_")
+    {
+        return id["bridge_local_".len()..].parse().unwrap_or(0);
     }
     0
 }
@@ -920,13 +919,12 @@ fn extract_touched_files(output: &str) -> Vec<String> {
     let mut files = Vec::new();
     for line in output.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with("Created ")
+        if (trimmed.starts_with("Created ")
             || trimmed.starts_with("Updated ")
-            || trimmed.starts_with("Modified ")
+            || trimmed.starts_with("Modified "))
+            && let Some(path) = trimmed.split_whitespace().nth(1)
         {
-            if let Some(path) = trimmed.split_whitespace().nth(1) {
-                files.push(path.trim_matches('`').to_string());
-            }
+            files.push(path.trim_matches('`').to_string());
         }
     }
     files.dedup();
@@ -1032,7 +1030,7 @@ async fn append_bridge_turn(
         .iter_mut()
         .find(|s| s.get("id").and_then(Value::as_str) == Some(id))
     else {
-        return remote.map_err(|e| e);
+        return remote;
     };
     let mut turn = json!({ "agent": agent, "model": model.unwrap_or(agent), "summary": summary, "files_touched": files });
     if let Some(hs) = handoff_summary {
@@ -1086,11 +1084,9 @@ async fn list_bridge_records(db: &NioDbClient) -> Result<Vec<Value>, String> {
                         let missing = session
                             .get(target_key)
                             .and_then(Value::as_str)
-                            .map_or(true, |value| value.trim().is_empty());
-                        if missing {
-                            if let Some(value) = manifest.get(source_key) {
-                                session[target_key] = value.clone();
-                            }
+                            .is_none_or(|value| value.trim().is_empty());
+                        if missing && let Some(value) = manifest.get(source_key) {
+                            session[target_key] = value.clone();
                         }
                     }
                 }
@@ -1126,25 +1122,23 @@ async fn list_bridge_records(db: &NioDbClient) -> Result<Vec<Value>, String> {
 async fn get_bridge_manifest(db: &NioDbClient, id: &str) -> Result<Value, String> {
     if let Ok(mut manifest) = db.get_manifest(id).await {
         remove_placeholder_turns(&mut manifest);
-        if manifest.get("current_agent").is_none()
-            || manifest.get("current_agent").and_then(Value::as_str) == Some("unknown")
+        if (manifest.get("current_agent").is_none()
+            || manifest.get("current_agent").and_then(Value::as_str) == Some("unknown"))
+            && let Ok(sess) = db.get_session(id).await
         {
-            if let Ok(sess) = db.get_session(id).await {
-                if let Some(ag) = sess.get("agent") {
-                    manifest["current_agent"] = ag.clone();
-                }
-                if let Some(mo) = sess.get("model") {
-                    manifest["model"] = mo.clone();
-                }
-                if manifest
-                    .get("goal")
-                    .and_then(Value::as_str)
-                    .map_or(true, |g| g.is_empty())
-                {
-                    if let Some(g) = sess.get("goal") {
-                        manifest["goal"] = g.clone();
-                    }
-                }
+            if let Some(ag) = sess.get("agent") {
+                manifest["current_agent"] = ag.clone();
+            }
+            if let Some(mo) = sess.get("model") {
+                manifest["model"] = mo.clone();
+            }
+            if manifest
+                .get("goal")
+                .and_then(Value::as_str)
+                .is_none_or(|g| g.is_empty())
+                && let Some(g) = sess.get("goal")
+            {
+                manifest["goal"] = g.clone();
             }
         }
         return Ok(manifest);
@@ -1301,17 +1295,14 @@ pub(crate) fn extract_agent_session_assessment(
                 if let Ok(content) = fs::read_to_string(&target) {
                     let mut latest_response: Option<String> = None;
                     for line in content.lines() {
-                        if let Ok(val) = serde_json::from_str::<Value>(line) {
-                            if val.get("source").and_then(Value::as_str) == Some("MODEL")
-                                && val.get("type").and_then(Value::as_str)
-                                    == Some("PLANNER_RESPONSE")
-                            {
-                                if let Some(text) = val.get("content").and_then(Value::as_str) {
-                                    let trimmed = text.trim();
-                                    if !trimmed.is_empty() {
-                                        latest_response = Some(trimmed.to_string());
-                                    }
-                                }
+                        if let Ok(val) = serde_json::from_str::<Value>(line)
+                            && val.get("source").and_then(Value::as_str) == Some("MODEL")
+                            && val.get("type").and_then(Value::as_str) == Some("PLANNER_RESPONSE")
+                            && let Some(text) = val.get("content").and_then(Value::as_str)
+                        {
+                            let trimmed = text.trim();
+                            if !trimmed.is_empty() {
+                                latest_response = Some(trimmed.to_string());
                             }
                         }
                     }
@@ -1323,19 +1314,19 @@ pub(crate) fn extract_agent_session_assessment(
         }
         "codex" => {
             let history_path = home_path.join(".codex/history.jsonl");
-            if history_path.is_file() {
-                if let Ok(content) = fs::read_to_string(&history_path) {
-                    let mut lines: Vec<&str> =
-                        content.lines().filter(|l| !l.trim().is_empty()).collect();
-                    lines.reverse();
-                    for line in lines.iter().take(5) {
-                        if let Ok(val) = serde_json::from_str::<Value>(line) {
-                            if let Some(text) = val.get("text").and_then(Value::as_str) {
-                                let trimmed = text.trim();
-                                if trimmed.len() > 20 && !trimmed.starts_with('[') {
-                                    return Some(trimmed.to_string());
-                                }
-                            }
+            if history_path.is_file()
+                && let Ok(content) = fs::read_to_string(&history_path)
+            {
+                let mut lines: Vec<&str> =
+                    content.lines().filter(|l| !l.trim().is_empty()).collect();
+                lines.reverse();
+                for line in lines.iter().take(5) {
+                    if let Ok(val) = serde_json::from_str::<Value>(line)
+                        && let Some(text) = val.get("text").and_then(Value::as_str)
+                    {
+                        let trimmed = text.trim();
+                        if trimmed.len() > 20 && !trimmed.starts_with('[') {
+                            return Some(trimmed.to_string());
                         }
                     }
                 }
@@ -1343,62 +1334,51 @@ pub(crate) fn extract_agent_session_assessment(
         }
         "claude" => {
             let projects_dir = home_path.join(".claude/projects");
-            if projects_dir.is_dir() {
-                if let Ok(entries) = fs::read_dir(&projects_dir) {
-                    let mut files: Vec<PathBuf> = Vec::new();
-                    for entry in entries.flatten() {
-                        if entry.path().is_dir() {
-                            if let Ok(sub) = fs::read_dir(entry.path()) {
-                                for s in sub.flatten() {
-                                    if s.path().extension().and_then(|x| x.to_str())
-                                        == Some("jsonl")
-                                    {
-                                        files.push(s.path());
-                                    }
-                                }
+            if projects_dir.is_dir()
+                && let Ok(entries) = fs::read_dir(&projects_dir)
+            {
+                let mut files: Vec<PathBuf> = Vec::new();
+                for entry in entries.flatten() {
+                    if entry.path().is_dir()
+                        && let Ok(sub) = fs::read_dir(entry.path())
+                    {
+                        for s in sub.flatten() {
+                            if s.path().extension().and_then(|x| x.to_str()) == Some("jsonl") {
+                                files.push(s.path());
                             }
                         }
                     }
-                    files.sort_by_key(|f| {
-                        fs::metadata(f)
-                            .and_then(|m| m.modified())
-                            .unwrap_or(SystemTime::UNIX_EPOCH)
-                    });
-                    files.reverse();
+                }
+                files.sort_by_key(|f| {
+                    fs::metadata(f)
+                        .and_then(|m| m.modified())
+                        .unwrap_or(SystemTime::UNIX_EPOCH)
+                });
+                files.reverse();
 
-                    for file in files.into_iter().take(3) {
-                        if let Ok(content) = fs::read_to_string(&file) {
-                            let mut latest: Option<String> = None;
-                            for line in content.lines() {
-                                if let Ok(val) = serde_json::from_str::<Value>(line) {
-                                    if val.get("type").and_then(Value::as_str) == Some("assistant")
+                for file in files.into_iter().take(3) {
+                    if let Ok(content) = fs::read_to_string(&file) {
+                        let mut latest: Option<String> = None;
+                        for line in content.lines() {
+                            if let Ok(val) = serde_json::from_str::<Value>(line)
+                                && val.get("type").and_then(Value::as_str) == Some("assistant")
+                                && let Some(msg) = val.get("message")
+                                && let Some(arr) = msg.get("content").and_then(Value::as_array)
+                            {
+                                for item in arr {
+                                    if item.get("type").and_then(Value::as_str) == Some("text")
+                                        && let Some(txt) = item.get("text").and_then(Value::as_str)
                                     {
-                                        if let Some(msg) = val.get("message") {
-                                            if let Some(arr) =
-                                                msg.get("content").and_then(Value::as_array)
-                                            {
-                                                for item in arr {
-                                                    if item.get("type").and_then(Value::as_str)
-                                                        == Some("text")
-                                                    {
-                                                        if let Some(txt) =
-                                                            item.get("text").and_then(Value::as_str)
-                                                        {
-                                                            let trimmed = txt.trim();
-                                                            if !trimmed.is_empty() {
-                                                                latest = Some(trimmed.to_string());
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
+                                        let trimmed = txt.trim();
+                                        if !trimmed.is_empty() {
+                                            latest = Some(trimmed.to_string());
                                         }
                                     }
                                 }
                             }
-                            if let Some(l) = latest {
-                                return Some(l);
-                            }
+                        }
+                        if let Some(l) = latest {
+                            return Some(l);
                         }
                     }
                 }
@@ -1447,53 +1427,50 @@ pub(crate) async fn sync_local_bridge_sessions_to_db(db: &NioDbClient) {
                     None,
                 )
                 .await
+                && let Some(remote_id) = remote_session.get("id").and_then(Value::as_str)
             {
-                if let Some(remote_id) = remote_session.get("id").and_then(Value::as_str) {
-                    let old_id = s
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string();
-                    s["id"] = json!(remote_id);
-                    s["local_only"] = json!(false);
-                    s["remote_error"] = json!(null);
-                    modified = true;
+                let old_id = s
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                s["id"] = json!(remote_id);
+                s["local_only"] = json!(false);
+                s["remote_error"] = json!(null);
+                modified = true;
 
-                    // Sync turns
-                    if let Some(turns) = s.get("turns").and_then(Value::as_array).cloned() {
-                        for turn in turns {
-                            let tagent =
-                                turn.get("agent").and_then(Value::as_str).unwrap_or(&agent);
-                            let tmodel = turn.get("model").and_then(Value::as_str);
-                            let tsummary =
-                                turn.get("summary").and_then(Value::as_str).unwrap_or("");
-                            let hs = turn.get("handoff_summary").and_then(Value::as_str);
-                            let summary_to_post = tsummary.to_string();
-                            let tfiles: Vec<String> = turn
-                                .get("files_touched")
-                                .and_then(Value::as_array)
-                                .map(|arr| {
-                                    arr.iter()
-                                        .filter_map(|v| v.as_str().map(String::from))
-                                        .collect()
-                                })
-                                .unwrap_or_default();
-                            let _ = db
-                                .append_turn_full(
-                                    remote_id,
-                                    tagent,
-                                    tmodel,
-                                    &summary_to_post,
-                                    hs,
-                                    &tfiles,
-                                )
-                                .await;
-                        }
+                // Sync turns
+                if let Some(turns) = s.get("turns").and_then(Value::as_array).cloned() {
+                    for turn in turns {
+                        let tagent = turn.get("agent").and_then(Value::as_str).unwrap_or(&agent);
+                        let tmodel = turn.get("model").and_then(Value::as_str);
+                        let tsummary = turn.get("summary").and_then(Value::as_str).unwrap_or("");
+                        let hs = turn.get("handoff_summary").and_then(Value::as_str);
+                        let summary_to_post = tsummary.to_string();
+                        let tfiles: Vec<String> = turn
+                            .get("files_touched")
+                            .and_then(Value::as_array)
+                            .map(|arr| {
+                                arr.iter()
+                                    .filter_map(|v| v.as_str().map(String::from))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        let _ = db
+                            .append_turn_full(
+                                remote_id,
+                                tagent,
+                                tmodel,
+                                &summary_to_post,
+                                hs,
+                                &tfiles,
+                            )
+                            .await;
                     }
-                    eprintln!(
-                        "  \x1b[32m✓ Local bridge session {old_id} migrated to NioDB as {remote_id}\x1b[0m"
-                    );
                 }
+                eprintln!(
+                    "  \x1b[32m✓ Local bridge session {old_id} migrated to NioDB as {remote_id}\x1b[0m"
+                );
             }
         }
     }

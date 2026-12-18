@@ -27,12 +27,12 @@ pub fn find_binary() -> Option<PathBuf> {
         }
     }
     // 2. Check beside nio executable
-    if let Ok(current) = std::env::current_exe() {
-        if let Some(parent) = current.parent() {
-            let beside = parent.join(format!("nio-de{}", std::env::consts::EXE_SUFFIX));
-            if beside.is_file() {
-                return Some(beside);
-            }
+    if let Ok(current) = std::env::current_exe()
+        && let Some(parent) = current.parent()
+    {
+        let beside = parent.join(format!("nio-de{}", std::env::consts::EXE_SUFFIX));
+        if beside.is_file() {
+            return Some(beside);
         }
     }
     // 3. Check workspace target directory
@@ -168,8 +168,8 @@ pub fn stop() -> Result<String, String> {
         unsafe {
             libc::kill(pid as i32, libc::SIGTERM);
         }
-        std::thread::sleep(Duration::from_millis(100));
-        let _ = pid_file().map(|p| std::fs::remove_file(p));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let _ = pid_file().map(std::fs::remove_file);
         Ok(format!("Stopped NioDE server (PID: {pid})."))
     }
     #[cfg(not(unix))]

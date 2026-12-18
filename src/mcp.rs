@@ -275,7 +275,9 @@ fn read_jsonrpc_response(
             .read_line(&mut line)
             .map_err(|e| format!("reading stdio MCP output: {e}"))?;
         if n == 0 {
-            return Err(format!("stdio MCP closed before responding to id {expected_id}"));
+            return Err(format!(
+                "stdio MCP closed before responding to id {expected_id}"
+            ));
         }
         let trimmed = line.trim();
         if trimmed.is_empty() || !trimmed.starts_with('{') {
@@ -321,15 +323,16 @@ fn stdio_mcp_request(
         }
     });
     writeln!(stdin, "{init_req}").map_err(|e| format!("writing MCP initialize: {e}"))?;
-    stdin.flush().map_err(|e| format!("flushing MCP initialize: {e}"))?;
+    stdin
+        .flush()
+        .map_err(|e| format!("flushing MCP initialize: {e}"))?;
     let _ = read_jsonrpc_response(&mut reader, 1)?;
 
     let initialized_notif = json!({
         "jsonrpc": "2.0",
         "method": "notifications/initialized"
     });
-    writeln!(stdin, "{initialized_notif}")
-        .map_err(|e| format!("writing MCP initialized: {e}"))?;
+    writeln!(stdin, "{initialized_notif}").map_err(|e| format!("writing MCP initialized: {e}"))?;
 
     let req = json!({
         "jsonrpc": "2.0",
@@ -338,7 +341,9 @@ fn stdio_mcp_request(
         "params": params
     });
     writeln!(stdin, "{req}").map_err(|e| format!("writing MCP {method}: {e}"))?;
-    stdin.flush().map_err(|e| format!("flushing MCP {method}: {e}"))?;
+    stdin
+        .flush()
+        .map_err(|e| format!("flushing MCP {method}: {e}"))?;
     let result = read_jsonrpc_response(&mut reader, 2);
 
     drop(stdin);
@@ -347,7 +352,11 @@ fn stdio_mcp_request(
     result
 }
 
-fn parse_tools_array(server_name: &str, transport: &McpTransport, list_resp: &Value) -> Vec<DiscoveredMcpTool> {
+fn parse_tools_array(
+    server_name: &str,
+    transport: &McpTransport,
+    list_resp: &Value,
+) -> Vec<DiscoveredMcpTool> {
     let tools = list_resp["result"]["tools"]
         .as_array()
         .cloned()
@@ -375,7 +384,12 @@ fn parse_tools_array(server_name: &str, transport: &McpTransport, list_resp: &Va
 }
 
 async fn discover_server_tools(server: &McpServerConfig) -> Result<Vec<DiscoveredMcpTool>, String> {
-    if let Some(command) = server.command.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+    if let Some(command) = server
+        .command
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+    {
         let cmd = command.to_string();
         let args = server.args.clone();
         let env = server.env.clone();
@@ -504,7 +518,10 @@ pub fn mcp_status_summary(root: Option<&Path>, refresh: bool) -> String {
         return "No MCP servers configured. Set NIOCM_MCP_URL or add ~/.nio/mcp.json or .nio/mcp.json.".to_string();
     }
     let tools = cached_mcp_tools();
-    let errs = MCP_ERROR_CACHE.lock().map(|m| m.clone()).unwrap_or_default();
+    let errs = MCP_ERROR_CACHE
+        .lock()
+        .map(|m| m.clone())
+        .unwrap_or_default();
     let mut lines = Vec::new();
     for srv in &servers {
         let kind = if srv.is_stdio() {
@@ -621,7 +638,8 @@ mod tests {
         let v1 = parse_mcp_jsonrpc_body(plain).unwrap();
         assert_eq!(v1["id"], 1);
 
-        let sse = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"ok\":true}}\n\n";
+        let sse =
+            "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"ok\":true}}\n\n";
         let v2 = parse_mcp_jsonrpc_body(sse).unwrap();
         assert_eq!(v2["result"]["ok"], true);
     }

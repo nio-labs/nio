@@ -101,13 +101,13 @@ pub fn atomic_write(
 ) -> Result<(), String> {
     let _lock = lock_file(&lock_path(path))?;
     let old = optional_read(path, RESPONSE_LIMIT * 4)?;
-    if let Some(expected) = expected {
-        if old.as_deref() != expected {
-            return Err(format!(
-                "{} changed since it was read; reload before saving",
-                path.display()
-            ));
-        }
+    if let Some(expected) = expected
+        && old.as_deref() != expected
+    {
+        return Err(format!(
+            "{} changed since it was read; reload before saving",
+            path.display()
+        ));
     }
     let parent = path.parent().ok_or("file has no parent")?;
     let temp = parent.join(format!(
@@ -120,20 +120,18 @@ pub fn atomic_write(
             .create_new(true)
             .open(&temp)
             .map_err(|e| e.to_string())?;
-        if !private {
-            if let Ok(meta) = std::fs::metadata(path) {
-                file.set_permissions(meta.permissions())
-                    .map_err(|e| e.to_string())?;
-            }
+        if !private && let Ok(meta) = std::fs::metadata(path) {
+            file.set_permissions(meta.permissions())
+                .map_err(|e| e.to_string())?;
         }
         file.write_all(data)
             .and_then(|_| file.sync_all())
             .map_err(|e| e.to_string())?;
         // Recheck after writing the temporary file, before replacing the destination.
-        if let Some(expected) = expected {
-            if optional_read(path, RESPONSE_LIMIT * 4)?.as_deref() != expected {
-                return Err("file changed while preparing the write".into());
-            }
+        if let Some(expected) = expected
+            && optional_read(path, RESPONSE_LIMIT * 4)?.as_deref() != expected
+        {
+            return Err("file changed while preparing the write".into());
         }
         std::fs::rename(&temp, path).map_err(|e| format!("replacing {}: {e}", path.display()))?;
         #[cfg(unix)]
@@ -277,10 +275,10 @@ fn replace_project_file(
                     .map_err(|_| "project file is in use by another Nio process".to_string())?;
             }
             let old = read_at(&dir, &target)?;
-            if let Some(expected) = expected {
-                if old.as_deref() != expected {
-                    return Err("file changed since it was read; reload before saving".into());
-                }
+            if let Some(expected) = expected
+                && old.as_deref() != expected
+            {
+                return Err("file changed since it was read; reload before saving".into());
             }
 
             let Some(data) = data else {
@@ -348,10 +346,10 @@ fn replace_project_file(
                 file.write_all(data)
                     .and_then(|_| file.sync_all())
                     .map_err(|e| e.to_string())?;
-                if let Some(expected) = expected {
-                    if read_at(&dir, &target)?.as_deref() != expected {
-                        return Err("file changed while preparing the write".into());
-                    }
+                if let Some(expected) = expected
+                    && read_at(&dir, &target)?.as_deref() != expected
+                {
+                    return Err("file changed while preparing the write".into());
                 }
                 if unsafe {
                     libc::renameat(
@@ -378,7 +376,7 @@ fn replace_project_file(
             }
             return result;
         }
-        return Err("project file path is empty".into());
+        Err("project file path is empty".into())
     }
     #[cfg(not(unix))]
     {
@@ -881,10 +879,7 @@ impl Drop for CommandGuard {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        atomic_write, optional_read, preview_for_path, read_bounded,
-        trim_history,
-    };
+    use super::{atomic_write, optional_read, preview_for_path, read_bounded, trim_history};
     use serde_json::json;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -949,7 +944,7 @@ mod tests {
         std::fs::write(outside.join("file.txt"), b"safe").unwrap();
         symlink(&outside, root.join("linked")).unwrap();
         assert!(
-            atomic_write_project(
+            crate::atomic_write_project(
                 &root,
                 &root.join("linked/file.txt"),
                 b"changed",

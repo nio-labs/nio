@@ -221,7 +221,7 @@ pub fn record_voice_interactive() -> Result<Option<PathBuf>, String> {
         let mins = secs / 60;
         let rem_secs = secs % 60;
 
-        let dot = if (elapsed.as_millis() / 500) % 2 == 0 {
+        let dot = if (elapsed.as_millis() / 500).is_multiple_of(2) {
             "🔴"
         } else {
             "⚪"
@@ -261,10 +261,10 @@ pub fn record_voice_interactive() -> Result<Option<PathBuf>, String> {
         Ok(true) => {
             stop_recorder(recorder);
             // Verify recorded file exists and has content
-            if let Ok(meta) = std::fs::metadata(&output_path) {
-                if meta.len() > 1000 {
-                    return Ok(Some(output_path));
-                }
+            if let Ok(meta) = std::fs::metadata(&output_path)
+                && meta.len() > 1000
+            {
+                return Ok(Some(output_path));
             }
             Err("recording produced an empty or truncated audio file".into())
         }
@@ -328,21 +328,21 @@ pub async fn transcribe_audio(
             .part("file", file_part);
 
         let mut req = client.post(&endpoint_url).multipart(form);
-        if let Some(key) = key_to_use.as_deref() {
-            if !key.trim().is_empty() {
-                req = req.bearer_auth(key);
-            }
+        if let Some(key) = key_to_use.as_deref()
+            && !key.trim().is_empty()
+        {
+            req = req.bearer_auth(key);
         }
 
         match req.send().await {
             Ok(resp) => {
                 if resp.status().is_success() {
-                    if let Ok(json) = resp.json::<serde_json::Value>().await {
-                        if let Some(text) = json["text"].as_str() {
-                            let trimmed = text.trim();
-                            if !trimmed.is_empty() {
-                                return Ok(trimmed.to_string());
-                            }
+                    if let Ok(json) = resp.json::<serde_json::Value>().await
+                        && let Some(text) = json["text"].as_str()
+                    {
+                        let trimmed = text.trim();
+                        if !trimmed.is_empty() {
+                            return Ok(trimmed.to_string());
                         }
                     }
                 } else {

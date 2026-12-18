@@ -168,69 +168,70 @@ pub fn format_handoff_prompt(goal: &str, manifest_opt: Option<&serde_json::Value
     );
 
     let mut has_turns = false;
-    if let Some(turns) = manifest.get("recent_turns").and_then(|v| v.as_array()) {
-        if !turns.is_empty() {
-            has_turns = true;
-            text.push_str("\n[RECENT COMPLETED TURNS & ASSESSMENTS]\n");
-            for turn in turns {
-                let ag = turn
-                    .get("agent")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("agent");
-                let sm = turn.get("summary").and_then(|v| v.as_str()).unwrap_or("");
-                let hs = turn
-                    .get("handoff_summary")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
-                if !sm.is_empty() {
-                    text.push_str(&format!("  • [{ag}]:\n    {sm}\n"));
-                }
-                if !hs.is_empty() && hs != sm {
-                    text.push_str(&format!("    Assessment / Findings:\n    {hs}\n"));
-                }
+    if let Some(turns) = manifest.get("recent_turns").and_then(|v| v.as_array())
+        && !turns.is_empty()
+    {
+        has_turns = true;
+        text.push_str("\n[RECENT COMPLETED TURNS & ASSESSMENTS]\n");
+        for turn in turns {
+            let ag = turn
+                .get("agent")
+                .and_then(|v| v.as_str())
+                .unwrap_or("agent");
+            let sm = turn.get("summary").and_then(|v| v.as_str()).unwrap_or("");
+            let hs = turn
+                .get("handoff_summary")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if !sm.is_empty() {
+                text.push_str(&format!("  • [{ag}]:\n    {sm}\n"));
+            }
+            if !hs.is_empty() && hs != sm {
+                text.push_str(&format!("    Assessment / Findings:\n    {hs}\n"));
             }
         }
     }
 
-    if let Some(files) = manifest.get("files_touched").and_then(|v| v.as_array()) {
-        if !files.is_empty() {
-            text.push_str("\nFiles Touched So Far:\n");
-            for f in files {
-                if let Some(path) = f.as_str() {
-                    text.push_str(&format!("  • {path}\n"));
-                }
+    if let Some(files) = manifest.get("files_touched").and_then(|v| v.as_array())
+        && !files.is_empty()
+    {
+        text.push_str("\nFiles Touched So Far:\n");
+        for f in files {
+            if let Some(path) = f.as_str() {
+                text.push_str(&format!("  • {path}\n"));
             }
         }
     }
 
-    if let Some(dead_ends) = manifest.get("known_dead_ends").and_then(|v| v.as_array()) {
-        if !dead_ends.is_empty() {
-            text.push_str("\nKnown Dead-Ends (DO NOT REPEAT):\n");
-            for de in dead_ends {
-                let iss = de
-                    .get("issue")
-                    .or_else(|| de.get("hypothesis"))
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
-                let att = de.get("attempt").and_then(|v| v.as_str()).unwrap_or("");
-                let why = de
-                    .get("why")
-                    .or_else(|| de.get("reason"))
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
-                text.push_str(&format!(
-                    "  • Issue: {iss} | Attempted: {att} | Why Failed: {why}\n"
-                ));
-            }
+    if let Some(dead_ends) = manifest.get("known_dead_ends").and_then(|v| v.as_array())
+        && !dead_ends.is_empty()
+    {
+        text.push_str("\nKnown Dead-Ends (DO NOT REPEAT):\n");
+        for de in dead_ends {
+            let iss = de
+                .get("issue")
+                .or_else(|| de.get("hypothesis"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let att = de.get("attempt").and_then(|v| v.as_str()).unwrap_or("");
+            let why = de
+                .get("why")
+                .or_else(|| de.get("reason"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            text.push_str(&format!(
+                "  • Issue: {iss} | Attempted: {att} | Why Failed: {why}\n"
+            ));
         }
     }
 
-    if let Some(mt) = manifest.get("manifest_text").and_then(|v| v.as_str()) {
-        if !mt.trim().is_empty() && !has_turns {
-            text.push_str("\n[SESSION MANIFEST]\n");
-            text.push_str(mt.trim());
-            text.push('\n');
-        }
+    if let Some(mt) = manifest.get("manifest_text").and_then(|v| v.as_str())
+        && !mt.trim().is_empty()
+        && !has_turns
+    {
+        text.push_str("\n[SESSION MANIFEST]\n");
+        text.push_str(mt.trim());
+        text.push('\n');
     }
 
     let manifest_goal = manifest.get("goal").and_then(|v| v.as_str()).unwrap_or("");
@@ -277,30 +278,30 @@ pub fn run_agent_interactive(
             if let Some(m) = model {
                 cmd.arg("--model").arg(m);
             }
-            if let Some(prompt) = initial_prompt {
-                if !prompt.trim().is_empty() {
-                    cmd.arg("-i").arg(prompt);
-                }
+            if let Some(prompt) = initial_prompt
+                && !prompt.trim().is_empty()
+            {
+                cmd.arg("-i").arg(prompt);
             }
         }
         "codex" => {
             if let Some(m) = model {
                 cmd.arg("-m").arg(m);
             }
-            if let Some(prompt) = initial_prompt {
-                if !prompt.trim().is_empty() {
-                    cmd.arg(prompt);
-                }
+            if let Some(prompt) = initial_prompt
+                && !prompt.trim().is_empty()
+            {
+                cmd.arg(prompt);
             }
         }
         "claude" => {
             if let Some(m) = model {
                 cmd.arg("--model").arg(m);
             }
-            if let Some(prompt) = initial_prompt {
-                if !prompt.trim().is_empty() {
-                    cmd.arg(prompt);
-                }
+            if let Some(prompt) = initial_prompt
+                && !prompt.trim().is_empty()
+            {
+                cmd.arg(prompt);
             }
         }
         "kilo" | "kilocode" => {
@@ -312,20 +313,20 @@ pub fn run_agent_interactive(
             }
         }
         "copilot" => {
-            if let Some(prompt) = initial_prompt {
-                if !prompt.trim().is_empty() {
-                    cmd.arg("-p").arg(prompt);
-                }
+            if let Some(prompt) = initial_prompt
+                && !prompt.trim().is_empty()
+            {
+                cmd.arg("-p").arg(prompt);
             }
         }
         "gemini" => {
             if let Some(m) = model {
                 cmd.arg("-m").arg(m);
             }
-            if let Some(prompt) = initial_prompt {
-                if !prompt.trim().is_empty() {
-                    cmd.arg("-i").arg(prompt);
-                }
+            if let Some(prompt) = initial_prompt
+                && !prompt.trim().is_empty()
+            {
+                cmd.arg("-i").arg(prompt);
             }
         }
         "cline" => {
@@ -333,10 +334,10 @@ pub fn run_agent_interactive(
             if let Some(m) = model {
                 cmd.arg("-m").arg(m);
             }
-            if let Some(prompt) = initial_prompt {
-                if !prompt.trim().is_empty() {
-                    cmd.arg(prompt);
-                }
+            if let Some(prompt) = initial_prompt
+                && !prompt.trim().is_empty()
+            {
+                cmd.arg(prompt);
             }
         }
         "goose" => {
@@ -346,10 +347,10 @@ pub fn run_agent_interactive(
             if let Some(m) = model {
                 cmd.arg("--model").arg(m);
             }
-            if let Some(prompt) = initial_prompt {
-                if !prompt.trim().is_empty() {
-                    cmd.arg("--message").arg(prompt);
-                }
+            if let Some(prompt) = initial_prompt
+                && !prompt.trim().is_empty()
+            {
+                cmd.arg("--message").arg(prompt);
             }
         }
         "opencode" => {
@@ -361,17 +362,17 @@ pub fn run_agent_interactive(
             }
         }
         "cursor" | "continue" | "plandex" | "devin" | "amazon-q" => {
-            if let Some(prompt) = initial_prompt {
-                if !prompt.trim().is_empty() {
-                    cmd.arg(prompt);
-                }
+            if let Some(prompt) = initial_prompt
+                && !prompt.trim().is_empty()
+            {
+                cmd.arg(prompt);
             }
         }
         _other => {
-            if let Some(prompt) = initial_prompt {
-                if !prompt.trim().is_empty() {
-                    cmd.arg(prompt);
-                }
+            if let Some(prompt) = initial_prompt
+                && !prompt.trim().is_empty()
+            {
+                cmd.arg(prompt);
             }
         }
     }

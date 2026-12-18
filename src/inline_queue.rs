@@ -102,10 +102,10 @@ pub fn manage() -> Result<(), String> {
                     &messages[selected],
                     None,
                 );
-                if let Ok(PromptInput::Line(text)) = edited {
-                    if let Err(error) = replace(selected, text) {
-                        write!(stdout, "{error}\r\n").map_err(|e| e.to_string())?;
-                    }
+                if let Ok(PromptInput::Line(text)) = edited
+                    && let Err(error) = replace(selected, text)
+                {
+                    write!(stdout, "{error}\r\n").map_err(|e| e.to_string())?;
                 }
             }
             KeyCode::Esc | KeyCode::F(2) => break,
@@ -194,15 +194,15 @@ pub(crate) fn is_stage_banner(text: &str) -> bool {
 pub(crate) fn fix_trailing_colon(text: &str) -> String {
     let plain = strip_terminal_ansi(text);
     let trimmed_plain = plain.trim_end();
-    if trimmed_plain.ends_with(':') {
-        if let Some(colon_pos) = text.rfind(':') {
-            let after_colon = &text[colon_pos + 1..];
-            if strip_terminal_ansi(after_colon).trim().is_empty() {
-                let mut fixed = text[..colon_pos].to_string();
-                fixed.push('.');
-                fixed.push_str(after_colon);
-                return fixed;
-            }
+    if trimmed_plain.ends_with(':')
+        && let Some(colon_pos) = text.rfind(':')
+    {
+        let after_colon = &text[colon_pos + 1..];
+        if strip_terminal_ansi(after_colon).trim().is_empty() {
+            let mut fixed = text[..colon_pos].to_string();
+            fixed.push('.');
+            fixed.push_str(after_colon);
+            return fixed;
         }
     }
     text.to_string()
@@ -379,7 +379,7 @@ impl Live {
         self.append_formatted(&tail, true)?;
         if !self.pending.is_empty() {
             let pending = std::mem::take(&mut self.pending);
-            let trimmed = pending.trim_end_matches(|c: char| c == '\r' || c == '\n' || c == ' ');
+            let trimmed = pending.trim_end_matches(['\r', '\n', ' ']);
             if !trimmed.is_empty() {
                 let fixed = fix_trailing_colon(trimmed);
                 let suffix = if blank_line_after { "\r\n\r\n" } else { "\r\n" };
@@ -1069,10 +1069,10 @@ pub async fn run(
         live.draw()?;
     }
     live.clear()?;
-    if !live.draft.input.is_empty() {
-        if let Ok(mut draft) = DRAFT.lock() {
-            *draft = Some(std::mem::take(&mut live.draft));
-        }
+    if !live.draft.input.is_empty()
+        && let Ok(mut draft) = DRAFT.lock()
+    {
+        *draft = Some(std::mem::take(&mut live.draft));
     }
     let _ = execute!(io::stdout(), DisableBracketedPaste);
     guard.release();

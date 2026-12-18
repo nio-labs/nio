@@ -46,19 +46,32 @@ pub fn audit_command(command: &str) -> CommandAudit {
     let mut reason = String::new();
     let mut risk_score = 0.05;
 
-    if lower.contains("rm ") && (lower.contains("-rf") || lower.contains("-fr") || lower.contains(" -r ") || lower.contains(" -f ")) {
+    if lower.contains("rm ")
+        && (lower.contains("-rf")
+            || lower.contains("-fr")
+            || lower.contains(" -r ")
+            || lower.contains(" -f "))
+    {
         is_destructive = true;
         reason = "Recursive or forced file deletion".into();
         risk_score = 0.95;
-    } else if lower.contains("drop database") || lower.contains("delete database") || lower.contains("truncate table") {
+    } else if lower.contains("drop database")
+        || lower.contains("delete database")
+        || lower.contains("truncate table")
+    {
         is_destructive = true;
         reason = "Irreversible database mutation".into();
         risk_score = 0.99;
-    } else if lower.contains("mkfs") || lower.contains("dd if=") || lower.contains(":(){ :|:& };:") {
+    } else if lower.contains("mkfs") || lower.contains("dd if=") || lower.contains(":(){ :|:& };:")
+    {
         is_destructive = true;
         reason = "Filesystem corruption or fork-bomb pattern".into();
         risk_score = 1.0;
-    } else if lower.contains("fuser -k") || lower.contains("kill -9") || lower.contains("pkill -9") || lower.contains("taskkill /f") {
+    } else if lower.contains("fuser -k")
+        || lower.contains("kill -9")
+        || lower.contains("pkill -9")
+        || lower.contains("taskkill /f")
+    {
         is_destructive = true;
         reason = "Forceful termination of system processes".into();
         risk_score = 0.85;
@@ -73,23 +86,20 @@ pub fn audit_command(command: &str) -> CommandAudit {
     }
 
     // 2. Query nioxs micro if available for deep policy arbitration
-    if let Some(nioxs_bin) = crate::find_nioxs_binary() {
-        if let Ok(output) = Command::new(&nioxs_bin)
-            .args(["micro", command])
-            .output()
-        {
-            if output.status.success() {
-                if let Ok(res) = serde_json::from_slice::<MicroAuditResult>(&output.stdout) {
-                    if !res.is_safe || res.verdict == "REJECT" || res.risk_score > 0.60 {
-                        is_destructive = true;
-                        if reason.is_empty() {
-                            reason = format!("Micro policy arbiter flagged risk (score: {:.2})", res.risk_score);
-                        }
-                        risk_score = res.risk_score.max(risk_score);
-                    }
-                }
-            }
+    if let Some(nioxs_bin) = crate::find_nioxs_binary()
+        && let Ok(output) = Command::new(&nioxs_bin).args(["micro", command]).output()
+        && output.status.success()
+        && let Ok(res) = serde_json::from_slice::<MicroAuditResult>(&output.stdout)
+        && (!res.is_safe || res.verdict == "REJECT" || res.risk_score > 0.60)
+    {
+        is_destructive = true;
+        if reason.is_empty() {
+            reason = format!(
+                "Micro policy arbiter flagged risk (score: {:.2})",
+                res.risk_score
+            );
         }
+        risk_score = res.risk_score.max(risk_score);
     }
 
     let latency_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -104,18 +114,16 @@ pub fn audit_command(command: &str) -> CommandAudit {
 
 /// Sanitize input strings using Mask Real-Time Redactor
 pub fn sanitize_prompt(prompt: &str) -> (String, usize) {
-    if let Some(nioxs_bin) = crate::find_nioxs_binary() {
-        if let Ok(output) = Command::new(&nioxs_bin)
-            .args(["mask", prompt])
-            .output()
-        {
-            if output.status.success() {
-                let sanitized = String::from_utf8_lossy(&output.stdout).trim_end().to_string();
-                let secret_markers = sanitized.matches("[REDACTED_SECRET]").count();
-                if secret_markers > 0 {
-                    return (sanitized, secret_markers);
-                }
-            }
+    if let Some(nioxs_bin) = crate::find_nioxs_binary()
+        && let Ok(output) = Command::new(&nioxs_bin).args(["mask", prompt]).output()
+        && output.status.success()
+    {
+        let sanitized = String::from_utf8_lossy(&output.stdout)
+            .trim_end()
+            .to_string();
+        let secret_markers = sanitized.matches("[REDACTED_SECRET]").count();
+        if secret_markers > 0 {
+            return (sanitized, secret_markers);
         }
     }
 
@@ -132,7 +140,10 @@ pub fn sanitize_prompt(prompt: &str) -> (String, usize) {
     }
     // Generic Bearer / JWT
     if scrubbed.contains("eyJ") {
-        let re = regex_lite::Regex::new(r"eyJ[a-zA-Z0-9_-]{10,}\.eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}").unwrap();
+        let re = regex_lite::Regex::new(
+            r"eyJ[a-zA-Z0-9_-]{10,}\.eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}",
+        )
+        .unwrap();
         if re.is_match(&scrubbed) {
             scrubbed = re.replace_all(&scrubbed, "[REDACTED_SECRET]").to_string();
             count += 1;
@@ -144,17 +155,12 @@ pub fn sanitize_prompt(prompt: &str) -> (String, usize) {
 
 /// Run pre-flight defect prediction on diffs and code patches using Mini Defect Forecaster
 pub fn predict_diff_defects(diff: &str) -> Option<MiniDefectResult> {
-    if let Some(nioxs_bin) = crate::find_nioxs_binary() {
-        if let Ok(output) = Command::new(&nioxs_bin)
-            .args(["mini", diff])
-            .output()
-        {
-            if output.status.success() {
-                if let Ok(res) = serde_json::from_slice::<MiniDefectResult>(&output.stdout) {
-                    return Some(res);
-                }
-            }
-        }
+    if let Some(nioxs_bin) = crate::find_nioxs_binary()
+        && let Ok(output) = Command::new(&nioxs_bin).args(["mini", diff]).output()
+        && output.status.success()
+        && let Ok(res) = serde_json::from_slice::<MiniDefectResult>(&output.stdout)
+    {
+        return Some(res);
     }
     None
 }

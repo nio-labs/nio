@@ -665,31 +665,32 @@ pub fn menu_entries(
         };
 
         let show_cmd = ["show-details", plugin_name];
-        let mut entries = Vec::new();
-        entries.push(menu_entry("Description", description, false, &show_cmd));
-        entries.push(menu_entry(
-            "Status",
-            status,
-            plugin.map(|p| p.enabled).unwrap_or(false),
-            &show_cmd,
-        ));
-        entries.push(menu_entry("Extensions", extensions, false, &show_cmd));
-        entries.push(menu_entry("Binary", binary, false, &show_cmd));
-        entries.push(menu_entry("Tags", tags, false, &show_cmd));
-        entries.push(menu_entry("License", license, false, &show_cmd));
-        if plugin_name == "pdf" {
-            if let Some(plugin) = plugin {
-                let langs = if plugin.languages.is_empty() {
-                    "None (text extraction only)".to_string()
-                } else {
-                    format!(
-                        "{} installed ({})",
-                        plugin.languages.len(),
-                        plugin.languages.join(", ")
-                    )
-                };
-                entries.push(menu_entry("OCR Languages", langs, false, &show_cmd));
-            }
+        let mut entries = vec![
+            menu_entry("Description", description, false, &show_cmd),
+            menu_entry(
+                "Status",
+                status,
+                plugin.map(|p| p.enabled).unwrap_or(false),
+                &show_cmd,
+            ),
+            menu_entry("Extensions", extensions, false, &show_cmd),
+            menu_entry("Binary", binary, false, &show_cmd),
+            menu_entry("Tags", tags, false, &show_cmd),
+            menu_entry("License", license, false, &show_cmd),
+        ];
+        if plugin_name == "pdf"
+            && let Some(plugin) = plugin
+        {
+            let langs = if plugin.languages.is_empty() {
+                "None (text extraction only)".to_string()
+            } else {
+                format!(
+                    "{} installed ({})",
+                    plugin.languages.len(),
+                    plugin.languages.join(", ")
+                )
+            };
+            entries.push(menu_entry("OCR Languages", langs, false, &show_cmd));
         }
         entries.push(menu_entry(
             "Back",

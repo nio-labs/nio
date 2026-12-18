@@ -280,11 +280,11 @@ struct ChatCache {
 }
 // Only the rows that fit on screen are materialised, so scrolling a long
 // transcript costs the same as a short one.
-fn visible_chat_rows<'a>(
-    segments: &'a [ChatSegment],
+fn visible_chat_rows(
+    segments: &[ChatSegment],
     content_height: usize,
     scroll: usize,
-) -> (usize, Vec<(usize, &'a str)>) {
+) -> (usize, Vec<(usize, &str)>) {
     let total_rows = segments
         .iter()
         .map(|segment| segment.rows.len() + 1)
@@ -620,7 +620,9 @@ impl State {
                             self.notice = format!("Thinking: {snippet}");
                         }
                         self.progress_active = true;
-                        if let Some(entry) = self.entries.iter_mut().rev().find(|e| e.role == "Thinking") {
+                        if let Some(entry) =
+                            self.entries.iter_mut().rev().find(|e| e.role == "Thinking")
+                        {
                             entry.text.push_str(text);
                             entry.revision += 1;
                         } else {
@@ -830,7 +832,12 @@ impl State {
         }
     }
     fn sessions(&mut self, options: &Options) -> Result<(), String> {
-        if self.busy || MESSAGE_QUEUE.lock().map_err(|_| "queue unavailable")?.len() > 0 {
+        if self.busy
+            || !MESSAGE_QUEUE
+                .lock()
+                .map_err(|_| "queue unavailable")?
+                .is_empty()
+        {
             return Err("stop the response and clear the queue before switching sessions".into());
         }
         let mut items = Vec::new();
@@ -995,12 +1002,24 @@ impl State {
             ":compact"=>{if self.busy{return Err("stop the response before compacting history".into());}let summary=compact_history_now(&mut self.history);save_session_history(Some(&self.session),&self.root,&self.history,options.project_trusted)?;self.add("Compact",summary);},
             ":mcp"=>{let refresh=argument.trim()=="refresh";let summary=mcp::mcp_status_summary(Some(&self.root),refresh);self.add("MCP",summary);},
             ":quit" | ":q" | ":exit" => return Ok(true),
-            ":stop" => { if let Some(cancel) = &self.cancel { cancel.store(true, Ordering::SeqCst); if let Some(sender) = &self.approval_sender { let _ = sender.send(false); } if let Some(sender) = &self.question_sender { let _ = sender.send(None); } } QUEUE_PAUSED.store(true, Ordering::SeqCst); self.notice = "Stopping; pending messages preserved".into(); },
+            ":stop" => {
+                if let Some(cancel) = &self.cancel {
+                    cancel.store(true, Ordering::SeqCst);
+                    if let Some(sender) = &self.approval_sender {
+                        let _ = sender.send(false);
+                    }
+                    if let Some(sender) = &self.question_sender {
+                        let _ = sender.send(None);
+                    }
+                }
+                QUEUE_PAUSED.store(true, Ordering::SeqCst);
+                self.notice = "Stopping; pending messages preserved".into();
+            }
             ":queue" => {
                 if argument.is_empty() || argument=="list" {
                     let items=MESSAGE_QUEUE.lock().map_err(|_|"queue unavailable")?.iter().enumerate().map(|(index,message)|(format!("{}. {}",index+1,message.split_whitespace().collect::<Vec<_>>().join(" ")),format!(":queue-edit {}",index+1))).collect();
                     self.choices(&format!("Queue · {} · Enter/e edit · Delete/d remove · p pause/resume · Esc",if QUEUE_PAUSED.load(Ordering::SeqCst){"paused"}else{"running"}),items);
-                    if let Some(panel)=&mut self.panel {if panel.rows.is_empty(){panel.rows.push("No pending messages. Enter queues while working.".into());}}
+                    if let Some(panel)=&mut self.panel&& panel.rows.is_empty(){panel.rows.push("No pending messages. Enter queues while working.".into());}
 
                 } else {queue_command(&normalized)?; self.notice = format!("Queue {}", if QUEUE_PAUSED.load(Ordering::SeqCst) { "paused" } else { "running" });}
             },
@@ -1024,13 +1043,12 @@ impl State {
                 self.model = argument.into();
                 self.config.default_model = Some(argument.into());
                 save_user_config(&self.config)?;
-                if let Some(info) = find_nioxs_fleet_model(argument) {
-                    if !is_nioxs_fleet_model_available(info) {
+                if let Some(info) = find_nioxs_fleet_model(argument)
+                    && !is_nioxs_fleet_model_available(info) {
                         let size_mb = info.size_bytes as f64 / (1024.0 * 1024.0);
                         self.notice = format!("Selected {} (download required: {:.1} MiB · prompts on run)", info.name, size_mb);
                         return Ok(false);
                     }
-                }
                 self.notice = "Model updated for subsequent requests".into();
             },
             ":mode" if matches!(argument,"ask"|"plan"|"build") => { self.config.agent_mode=Some(argument.into()); save_user_config(&self.config)?; self.notice="Mode updated for subsequent requests".into(); },
@@ -1888,10 +1906,10 @@ pub async fn run(options: Options) -> Result<(), String> {
                                 .and_then(|commands| commands.get(panel.selected))
                                 .cloned();
                             state.panel = None;
-                            if let Some(command) = command {
-                                if let Err(error) = state.command(&command, &options) {
-                                    state.notice = error;
-                                }
+                            if let Some(command) = command
+                                && let Err(error) = state.command(&command, &options)
+                            {
+                                state.notice = error;
                             }
                         }
                         KeyCode::Enter if panel.sessions.is_some() => {

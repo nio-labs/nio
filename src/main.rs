@@ -1,6 +1,7 @@
 mod agent_runner;
 mod assemble;
 mod bridge;
+mod coprocessor;
 mod documents;
 mod extra_tools;
 mod ide;
@@ -15,7 +16,6 @@ mod skills;
 mod snippets;
 mod tui;
 mod voice;
-mod coprocessor;
 use base64::Engine as _;
 use crossterm::cursor::{MoveDown, MoveTo, MoveToColumn, MoveToNextLine, MoveUp, position};
 use crossterm::event::{
@@ -361,18 +361,10 @@ struct StreamToolCall {
 
 #[derive(Deserialize)]
 #[serde(default)]
+#[derive(Default)]
 struct StreamFunctionCall {
     name: String,
     arguments: String,
-}
-
-impl Default for StreamFunctionCall {
-    fn default() -> Self {
-        Self {
-            name: String::new(),
-            arguments: String::new(),
-        }
-    }
 }
 
 #[derive(Default)]
@@ -391,12 +383,12 @@ struct AssistantToolCall {
 static ACTIVE_SPINNER_ABORT: Mutex<Option<tokio::task::AbortHandle>> = Mutex::new(None);
 
 fn pause_active_spinner() {
-    if let Ok(mut active) = ACTIVE_SPINNER_ABORT.lock() {
-        if let Some(handle) = active.take() {
-            handle.abort();
-            eprint!("\r\x1b[2K");
-            let _ = io::stderr().flush();
-        }
+    if let Ok(mut active) = ACTIVE_SPINNER_ABORT.lock()
+        && let Some(handle) = active.take()
+    {
+        handle.abort();
+        eprint!("\r\x1b[2K");
+        let _ = io::stderr().flush();
     }
 }
 
@@ -1579,18 +1571,18 @@ async fn download_nioxs_asset(
             .map_err(|e| format!("writing download chunk: {e}"))?;
         downloaded += bytes.len() as u64;
 
-        if expected_size > 0 {
-            let percent = (downloaded * 100) / expected_size;
-            if percent >= last_percent + 15 && percent < 100 {
-                last_percent = percent;
-                let cur_mb = downloaded as f64 / 1048576.0;
-                let tot_mb = expected_size as f64 / 1048576.0;
-                emit_status(
-                    options,
-                    "downloading",
-                    &format!("{label}: {percent}% ({cur_mb:.1}/{tot_mb:.1} MiB)"),
-                );
-            }
+        if let Some(percent) = (downloaded * 100).checked_div(expected_size)
+            && percent >= last_percent + 15
+            && percent < 100
+        {
+            last_percent = percent;
+            let cur_mb = downloaded as f64 / 1048576.0;
+            let tot_mb = expected_size as f64 / 1048576.0;
+            emit_status(
+                options,
+                "downloading",
+                &format!("{label}: {percent}% ({cur_mb:.1}/{tot_mb:.1} MiB)"),
+            );
         }
     }
 
@@ -1686,7 +1678,8 @@ async fn ensure_nioxs_model_downloaded(
                         done += 1;
                     }
                     if is_pod_done || is_pod_tmp || is_single {
-                        bytes = bytes.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
+                        bytes =
+                            bytes.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
                     }
                 }
                 (done, bytes)
@@ -1746,13 +1739,23 @@ async fn ensure_nioxs_model_downloaded(
                         last_line = line;
                     }
                 }
-                if !last_line.is_empty() && last_emit.elapsed() >= std::time::Duration::from_millis(300) {
-                    emit_status(options, "downloading", &format_status(total_pods, &last_line));
+                if !last_line.is_empty()
+                    && last_emit.elapsed() >= std::time::Duration::from_millis(300)
+                {
+                    emit_status(
+                        options,
+                        "downloading",
+                        &format_status(total_pods, &last_line),
+                    );
                     last_emit = std::time::Instant::now();
                 }
             }
             if !last_line.is_empty() {
-                emit_status(options, "downloading", &format_status(total_pods, &last_line));
+                emit_status(
+                    options,
+                    "downloading",
+                    &format_status(total_pods, &last_line),
+                );
             }
         }
 
@@ -2616,19 +2619,17 @@ fn parse_parameter_value(val_str: &str) -> Value {
     if let Ok(b) = trimmed.parse::<bool>() {
         return json!(b);
     }
-    if (trimmed.starts_with('{') && trimmed.ends_with('}'))
-        || (trimmed.starts_with('[') && trimmed.ends_with(']'))
+    if ((trimmed.starts_with('{') && trimmed.ends_with('}'))
+        || (trimmed.starts_with('[') && trimmed.ends_with(']')))
+        && let Ok(json_val) = serde_json::from_str::<Value>(trimmed)
     {
-        if let Ok(json_val) = serde_json::from_str::<Value>(trimmed) {
-            return json_val;
-        }
+        return json_val;
     }
-    if (trimmed.starts_with('"') && trimmed.ends_with('"'))
-        || (trimmed.starts_with('\'') && trimmed.ends_with('\''))
+    if ((trimmed.starts_with('"') && trimmed.ends_with('"'))
+        || (trimmed.starts_with('\'') && trimmed.ends_with('\'')))
+        && trimmed.len() >= 2
     {
-        if trimmed.len() >= 2 {
-            return json!(&trimmed[1..trimmed.len() - 1]);
-        }
+        return json!(&trimmed[1..trimmed.len() - 1]);
     }
     json!(trimmed)
 }
@@ -2640,15 +2641,14 @@ fn parse_xml_function_tag(block: &str, index: usize) -> Option<AssistantToolCall
         after[..end].trim().to_string()
     } else if let Some(pos) = block.find("<function name=") {
         let after = &block[pos + 15..];
-        let trimmed = after.trim_start_matches(|c| c == '"' || c == '\'');
-        let end = trimmed.find(|c| c == '"' || c == '\'' || c == '>')?;
+        let trimmed = after.trim_start_matches(['"', '\'']);
+        let end = trimmed.find(['"', '\'', '>'])?;
         trimmed[..end].trim().to_string()
-    } else if let Some(pos) = block.find("<function>") {
+    } else {
+        let pos = block.find("<function>")?;
         let after = &block[pos + 10..];
         let end = after.find("</function>")?;
         after[..end].trim().to_string()
-    } else {
-        return None;
     };
 
     if name.is_empty() {
@@ -2694,18 +2694,13 @@ fn parse_xml_function_tag(block: &str, index: usize) -> Option<AssistantToolCall
         }
     }
 
-    if args_map.is_empty() {
-        if let Some(brace_start) = block.find('{') {
-            if let Some(brace_end) = block.rfind('}') {
-                if brace_end > brace_start {
-                    if let Ok(Value::Object(obj)) =
-                        serde_json::from_str(&block[brace_start..=brace_end])
-                    {
-                        args_map = obj;
-                    }
-                }
-            }
-        }
+    if args_map.is_empty()
+        && let Some(brace_start) = block.find('{')
+        && let Some(brace_end) = block.rfind('}')
+        && brace_end > brace_start
+        && let Ok(Value::Object(obj)) = serde_json::from_str(&block[brace_start..=brace_end])
+    {
+        args_map = obj;
     }
 
     Some(AssistantToolCall {
@@ -2717,12 +2712,12 @@ fn parse_xml_function_tag(block: &str, index: usize) -> Option<AssistantToolCall
 
 fn parse_single_tool_call_block(block: &str, index: usize) -> Option<AssistantToolCall> {
     let trimmed = block.trim();
-    if trimmed.starts_with('{') {
-        if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
-            if let Some(name) = val.get("name").and_then(Value::as_str) {
-                let args = if let Some(args_val) =
-                    val.get("arguments").or_else(|| val.get("parameters"))
-                {
+    if trimmed.starts_with('{')
+        && let Ok(val) = serde_json::from_str::<Value>(trimmed)
+    {
+        if let Some(name) = val.get("name").and_then(Value::as_str) {
+            let args =
+                if let Some(args_val) = val.get("arguments").or_else(|| val.get("parameters")) {
                     if args_val.is_object() {
                         args_val.clone()
                     } else if let Some(args_str) = args_val.as_str() {
@@ -2734,34 +2729,32 @@ fn parse_single_tool_call_block(block: &str, index: usize) -> Option<AssistantTo
                 } else {
                     Value::Object(Default::default())
                 };
-                return Some(AssistantToolCall {
-                    id: format!("recovered_call_{index}"),
-                    name: normalize_tool_name(name),
-                    arguments: args,
-                });
-            } else if let Some(func) = val.get("function") {
-                if let Some(name) = func.get("name").and_then(Value::as_str) {
-                    let args = if let Some(args_val) =
-                        func.get("arguments").or_else(|| func.get("parameters"))
-                    {
-                        if args_val.is_object() {
-                            args_val.clone()
-                        } else if let Some(args_str) = args_val.as_str() {
-                            serde_json::from_str::<Value>(args_str)
-                                .unwrap_or(Value::Object(Default::default()))
-                        } else {
-                            Value::Object(Default::default())
-                        }
+            return Some(AssistantToolCall {
+                id: format!("recovered_call_{index}"),
+                name: normalize_tool_name(name),
+                arguments: args,
+            });
+        } else if let Some(func) = val.get("function")
+            && let Some(name) = func.get("name").and_then(Value::as_str)
+        {
+            let args =
+                if let Some(args_val) = func.get("arguments").or_else(|| func.get("parameters")) {
+                    if args_val.is_object() {
+                        args_val.clone()
+                    } else if let Some(args_str) = args_val.as_str() {
+                        serde_json::from_str::<Value>(args_str)
+                            .unwrap_or(Value::Object(Default::default()))
                     } else {
                         Value::Object(Default::default())
-                    };
-                    return Some(AssistantToolCall {
-                        id: format!("recovered_call_{index}"),
-                        name: normalize_tool_name(name),
-                        arguments: args,
-                    });
-                }
-            }
+                    }
+                } else {
+                    Value::Object(Default::default())
+                };
+            return Some(AssistantToolCall {
+                id: format!("recovered_call_{index}"),
+                name: normalize_tool_name(name),
+                arguments: args,
+            });
         }
     }
     if let Some(call) = parse_xml_function_tag(block, index) {
@@ -2871,10 +2864,11 @@ fn parse_leaked_tool_calls(text: &str) -> Vec<AssistantToolCall> {
         }
     }
 
-    if calls.is_empty() && (text.contains("<function=") || text.contains("<function name=")) {
-        if let Some(call) = parse_xml_function_tag(text, 0) {
-            calls.push(call);
-        }
+    if calls.is_empty()
+        && (text.contains("<function=") || text.contains("<function name="))
+        && let Some(call) = parse_xml_function_tag(text, 0)
+    {
+        calls.push(call);
     }
 
     calls
@@ -3452,14 +3446,13 @@ fn project_overview(root: &Path) -> String {
         let Ok(path) = resolve_project_path(root, name, true) else {
             continue;
         };
-        if let Ok(metadata) = std::fs::metadata(&path) {
-            if metadata.is_file() && metadata.len() <= 12 * 1024 {
-                if let Ok(contents) = read_bounded(&path, 12 * 1024)
-                    .and_then(|b| String::from_utf8(b).map_err(|e| e.to_string()))
-                {
-                    output.push_str(&format!("\n\n--- {name} ---\n{contents}"));
-                }
-            }
+        if let Ok(metadata) = std::fs::metadata(&path)
+            && metadata.is_file()
+            && metadata.len() <= 12 * 1024
+            && let Ok(contents) = read_bounded(&path, 12 * 1024)
+                .and_then(|b| String::from_utf8(b).map_err(|e| e.to_string()))
+        {
+            output.push_str(&format!("\n\n--- {name} ---\n{contents}"));
         }
     }
     truncate(&output, 20_000)
@@ -3471,7 +3464,11 @@ fn microlm_project_overview(root: &Path) -> String {
         for entry in dir.flatten() {
             let file_name = entry.file_name();
             let name = file_name.to_string_lossy();
-            if name.starts_with('.') || name == "target" || name == "node_modules" || name == "__pycache__" {
+            if name.starts_with('.')
+                || name == "target"
+                || name == "node_modules"
+                || name == "__pycache__"
+            {
                 continue;
             }
             if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
@@ -3499,50 +3496,52 @@ fn microlm_project_overview(root: &Path) -> String {
 
     for manifest_name in ["pyproject.toml", "Cargo.toml", "package.json"] {
         let manifest_path = root.join(manifest_name);
-        if manifest_path.is_file() {
-            if let Ok(b) = read_bounded(&manifest_path, 4096) {
-                if let Ok(s) = String::from_utf8(b) {
-                    manifest_type = Some(manifest_name);
-                    for line in s.lines() {
-                        let trimmed = line.trim();
-                        if project_name.is_none()
-                            && (trimmed.starts_with("name =") || trimmed.starts_with("\"name\":"))
-                        {
-                            let val = trimmed
-                                .split(['=', ':'])
-                                .nth(1)
-                                .unwrap_or("")
-                                .trim()
-                                .trim_matches(|c| c == '"' || c == '\'' || c == ',');
-                            if !val.is_empty() {
-                                project_name = Some(val.to_string());
-                            }
-                        }
-                        if project_version.is_none()
-                            && (trimmed.starts_with("version =")
-                                || trimmed.starts_with("\"version\":"))
-                        {
-                            let val = trimmed
-                                .split(['=', ':'])
-                                .nth(1)
-                                .unwrap_or("")
-                                .trim()
-                                .trim_matches(|c| c == '"' || c == '\'' || c == ',');
-                            if !val.is_empty() {
-                                project_version = Some(val.to_string());
-                            }
-                        }
-                        if project_name.is_some() && project_version.is_some() {
-                            break;
-                        }
+        if manifest_path.is_file()
+            && let Ok(b) = read_bounded(&manifest_path, 4096)
+            && let Ok(s) = String::from_utf8(b)
+        {
+            manifest_type = Some(manifest_name);
+            for line in s.lines() {
+                let trimmed = line.trim();
+                if project_name.is_none()
+                    && (trimmed.starts_with("name =") || trimmed.starts_with("\"name\":"))
+                {
+                    let val = trimmed
+                        .split(['=', ':'])
+                        .nth(1)
+                        .unwrap_or("")
+                        .trim()
+                        .trim_matches(|c| c == '"' || c == '\'' || c == ',');
+                    if !val.is_empty() {
+                        project_name = Some(val.to_string());
                     }
+                }
+                if project_version.is_none()
+                    && (trimmed.starts_with("version =") || trimmed.starts_with("\"version\":"))
+                {
+                    let val = trimmed
+                        .split(['=', ':'])
+                        .nth(1)
+                        .unwrap_or("")
+                        .trim()
+                        .trim_matches(|c| c == '"' || c == '\'' || c == ',');
+                    if !val.is_empty() {
+                        project_version = Some(val.to_string());
+                    }
+                }
+                if project_name.is_some() && project_version.is_some() {
                     break;
                 }
             }
+            break;
         }
     }
 
-    let mut info = format!("\n\nProject root: {}\nRoot files/folders: {}", root.display(), file_list);
+    let mut info = format!(
+        "\n\nProject root: {}\nRoot files/folders: {}",
+        root.display(),
+        file_list
+    );
     if let (Some(name), Some(ver)) = (project_name, project_version) {
         info.push_str(&format!(
             "\nProject name: {name}\nProject version: {ver} (defined in {})",
@@ -3559,7 +3558,9 @@ fn microlm_project_overview(root: &Path) -> String {
         {
             let trimmed = text.trim();
             if !trimmed.is_empty() {
-                info.push_str(&format!("\nProject instructions ({rules_name}):\n{trimmed}"));
+                info.push_str(&format!(
+                    "\nProject instructions ({rules_name}):\n{trimmed}"
+                ));
                 break;
             }
         }
@@ -3616,11 +3617,37 @@ fn should_attach_microlm_tools(prompt: &str) -> bool {
     }
 
     let action_keywords = [
-        "read", "open", "view", "find", "search", "grep", "list",
-        "run", "exec", "build", "test", "cargo", "pytest", "npm",
-        "file", "folder", "directory", "inspect", "check", "fix",
-        "patch", "edit", "create", "delete", "remove", "show",
-        "cat", "display", "print", "examine", "readme",
+        "read",
+        "open",
+        "view",
+        "find",
+        "search",
+        "grep",
+        "list",
+        "run",
+        "exec",
+        "build",
+        "test",
+        "cargo",
+        "pytest",
+        "npm",
+        "file",
+        "folder",
+        "directory",
+        "inspect",
+        "check",
+        "fix",
+        "patch",
+        "edit",
+        "create",
+        "delete",
+        "remove",
+        "show",
+        "cat",
+        "display",
+        "print",
+        "examine",
+        "readme",
     ];
 
     action_keywords.iter().any(|&kw| lower.contains(kw))
@@ -3766,6 +3793,7 @@ fn ignored_by_gitignore(root: &Path, path: &Path, is_dir: bool, rules: &[IgnoreR
     ignored
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_files_inner(
     root: &Path,
     dir: &Path,
@@ -3821,10 +3849,10 @@ fn collect_files_inner(
                 &rules,
                 ignore_budget,
             );
-        } else if kind.is_file() {
-            if let Ok(relative) = path.strip_prefix(root) {
-                output.push(relative.display().to_string());
-            }
+        } else if kind.is_file()
+            && let Ok(relative) = path.strip_prefix(root)
+        {
+            output.push(relative.display().to_string());
         }
     }
 }
@@ -4089,7 +4117,7 @@ fn render_markdown_table(lines: &[String], terminal_width: usize) -> String {
             row.push_str(&" ".repeat(padding + 1));
             row.push('│');
             if index + 1 < widths.len() {
-                row.push_str(" ");
+                row.push(' ');
             }
         }
         row
@@ -4235,8 +4263,7 @@ impl MarkdownFormatter {
         }
         self.output_started = true;
         let text = std::mem::take(&mut self.leading_output);
-        text.trim_start_matches(|c| c == '\r' || c == '\n')
-            .to_string()
+        text.trim_start_matches(['\r', '\n']).to_string()
     }
 
     fn finish(&mut self) -> String {
@@ -4263,7 +4290,7 @@ impl MarkdownFormatter {
             self.at_line_start = true;
             self.code_column = 0;
         }
-        if let Some(_) = self.in_heading.take() {
+        if self.in_heading.take().is_some() {
             output.push_str("\x1b[0m");
         }
         if self.in_blockquote || self.in_plaintext_block {
@@ -4363,49 +4390,53 @@ impl MarkdownFormatter {
                 }
             }
 
-            if self.in_plaintext_block {
-                if self.at_line_start {
-                    let ws_count = self.pending.chars().take_while(|c| *c == ' ' || *c == '\t').count();
-                    let after_spaces = &self.pending[ws_count..];
-                    if !flush_partial && (after_spaces == "`" || after_spaces == "``") {
+            if self.in_plaintext_block && self.at_line_start {
+                let ws_count = self
+                    .pending
+                    .chars()
+                    .take_while(|c| *c == ' ' || *c == '\t')
+                    .count();
+                let after_spaces = &self.pending[ws_count..];
+                if !flush_partial && (after_spaces == "`" || after_spaces == "``") {
+                    break;
+                }
+                if after_spaces.starts_with("```") {
+                    if let Some(newline_pos) = self.pending.find('\n') {
+                        self.pending.drain(..=newline_pos);
+                        self.flush_word(&mut output);
+                        self.in_plaintext_block = false;
+                        self.at_line_start = true;
+                        output.push_str("\x1b[0m");
+                        continue;
+                    } else if flush_partial {
+                        self.pending.clear();
+                        self.flush_word(&mut output);
+                        self.in_plaintext_block = false;
+                        self.at_line_start = true;
+                        output.push_str("\x1b[0m");
+                        break;
+                    } else {
                         break;
                     }
-                    if after_spaces.starts_with("```") {
-                        if let Some(newline_pos) = self.pending.find('\n') {
-                            self.pending.drain(..=newline_pos);
-                            self.flush_word(&mut output);
-                            self.in_plaintext_block = false;
-                            self.at_line_start = true;
-                            output.push_str("\x1b[0m");
-                            continue;
-                        } else if flush_partial {
-                            self.pending.clear();
-                            self.flush_word(&mut output);
-                            self.in_plaintext_block = false;
-                            self.at_line_start = true;
-                            output.push_str("\x1b[0m");
-                            break;
-                        } else {
-                            break;
-                        }
-                    }
-
-                    self.pending.drain(..ws_count);
-                    let indent = " ".repeat(ws_count.min(4));
-                    output.push_str(&format!("{indent}\x1b[38;5;244m│ \x1b[3;38;5;250m"));
-                    self.column = RESPONSE_INDENT_WIDTH + ws_count.min(4) + 2;
-                    self.at_line_start = false;
                 }
+
+                self.pending.drain(..ws_count);
+                let indent = " ".repeat(ws_count.min(4));
+                output.push_str(&format!("{indent}\x1b[38;5;244m│ \x1b[3;38;5;250m"));
+                self.column = RESPONSE_INDENT_WIDTH + ws_count.min(4) + 2;
+                self.at_line_start = false;
             }
 
             if self.in_code_block {
                 if self.at_line_start {
-                    let ws_count = self.pending.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+                    let ws_count = self
+                        .pending
+                        .chars()
+                        .take_while(|c| *c == ' ' || *c == '\t')
+                        .count();
                     let after_spaces = &self.pending[ws_count..];
                     if !flush_partial
-                        && (after_spaces.is_empty()
-                            || after_spaces == "`"
-                            || after_spaces == "``")
+                        && (after_spaces.is_empty() || after_spaces == "`" || after_spaces == "``")
                     {
                         break;
                     }
@@ -4507,7 +4538,11 @@ impl MarkdownFormatter {
             }
 
             if self.at_line_start {
-                let ws_count = self.pending.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+                let ws_count = self
+                    .pending
+                    .chars()
+                    .take_while(|c| *c == ' ' || *c == '\t')
+                    .count();
                 let after_spaces = &self.pending[ws_count..];
                 if !flush_partial && (after_spaces == "`" || after_spaces == "``") {
                     break;
@@ -4516,10 +4551,10 @@ impl MarkdownFormatter {
                     if let Some(newline_pos) = self.pending.find('\n') {
                         let header_line = self.pending.drain(..=newline_pos).collect::<String>();
                         let lang = header_line
-                            .trim_start_matches(|c| c == ' ' || c == '\t' || c == '`')
+                            .trim_start_matches([' ', '\t', '`'])
                             .trim()
                             .to_string();
-                        let is_plaintext = lang.to_ascii_lowercase() == "plaintext";
+                        let is_plaintext = lang.eq_ignore_ascii_case("plaintext");
                         if is_plaintext {
                             self.in_plaintext_block = true;
                             self.at_line_start = true;
@@ -4528,8 +4563,10 @@ impl MarkdownFormatter {
                         let lang_tag = if lang.is_empty() { "code" } else { &lang };
                         self.in_code_block = true;
                         let width = code_block_width(self.wrap_width);
-                        let label =
-                            strip_terminal_ansi(&clip_terminal_text(lang_tag, width.saturating_sub(5)));
+                        let label = strip_terminal_ansi(&clip_terminal_text(
+                            lang_tag,
+                            width.saturating_sub(5),
+                        ));
                         let fill = width.saturating_sub(terminal_text_width(&label) + 5);
                         output.push_str(&format!(
                             "\r\n\x1b[38;5;244m┌─ \x1b[1;36m{label}\x1b[0;38;5;244m ─{}\x1b[0m\r\n",
@@ -4561,7 +4598,7 @@ impl MarkdownFormatter {
                 }
 
                 let hash_count = after_spaces.chars().take_while(|c| *c == '#').count();
-                if hash_count >= 1 && hash_count <= 6 {
+                if (1..=6).contains(&hash_count) {
                     if after_spaces.len() > hash_count {
                         if after_spaces.chars().nth(hash_count) == Some(' ')
                             || after_spaces.chars().nth(hash_count) == Some('\t')
@@ -4649,12 +4686,16 @@ impl MarkdownFormatter {
                     }
                 }
 
-                if after_spaces.starts_with("> ") || after_spaces.starts_with(">\t") || after_spaces.starts_with('>') {
-                    let drain_len = if after_spaces.starts_with("> ") || after_spaces.starts_with(">\t") {
-                        ws_count + 2
-                    } else {
-                        ws_count + 1
-                    };
+                if after_spaces.starts_with("> ")
+                    || after_spaces.starts_with(">\t")
+                    || after_spaces.starts_with('>')
+                {
+                    let drain_len =
+                        if after_spaces.starts_with("> ") || after_spaces.starts_with(">\t") {
+                            ws_count + 2
+                        } else {
+                            ws_count + 1
+                        };
                     self.pending.drain(..drain_len);
                     let indent = " ".repeat(indent_width);
                     output.push_str(&format!("{indent}\x1b[38;5;244m│ \x1b[3;38;5;250m"));
@@ -4708,7 +4749,8 @@ impl MarkdownFormatter {
                             self.at_line_start = true;
                             continue;
                         }
-                    } else if !flush_partial && after_marker.chars().all(|c| c == ' ' || c == '\t') {
+                    } else if !flush_partial && after_marker.chars().all(|c| c == ' ' || c == '\t')
+                    {
                         // Wait for next token to confirm if this bullet line has text or ends immediately
                         break;
                     } else if flush_partial && after_marker.trim().is_empty() {
@@ -4756,8 +4798,19 @@ impl MarkdownFormatter {
             // Inline HTML tags support: <i>, </i>, <em>, </em>, <b>, </b>, <strong>, </strong>, <code>, </code>, <br>, <br/>
             if !self.in_inline_code && !flush_partial && self.pending.starts_with('<') {
                 let is_partial = [
-                    "<i>", "</i>", "<em>", "</em>", "<b>", "</b>", "<strong>", "</strong>",
-                    "<code>", "</code>", "<br>", "<br/>", "<br />",
+                    "<i>",
+                    "</i>",
+                    "<em>",
+                    "</em>",
+                    "<b>",
+                    "</b>",
+                    "<strong>",
+                    "</strong>",
+                    "<code>",
+                    "</code>",
+                    "<br>",
+                    "<br/>",
+                    "<br />",
                 ]
                 .iter()
                 .any(|tag| tag.starts_with(&self.pending) && tag != &self.pending);
@@ -4766,8 +4819,14 @@ impl MarkdownFormatter {
                 }
             }
 
-            if !self.in_inline_code && (self.pending.starts_with("<i>") || self.pending.starts_with("<em>")) {
-                let tag_len = if self.pending.starts_with("<i>") { 3 } else { 4 };
+            if !self.in_inline_code
+                && (self.pending.starts_with("<i>") || self.pending.starts_with("<em>"))
+            {
+                let tag_len = if self.pending.starts_with("<i>") {
+                    3
+                } else {
+                    4
+                };
                 self.pending.drain(..tag_len);
                 self.italic = true;
                 let style = "\x1b[3m";
@@ -4780,11 +4839,21 @@ impl MarkdownFormatter {
                 continue;
             }
 
-            if !self.in_inline_code && (self.pending.starts_with("</i>") || self.pending.starts_with("</em>")) {
-                let tag_len = if self.pending.starts_with("</i>") { 4 } else { 5 };
+            if !self.in_inline_code
+                && (self.pending.starts_with("</i>") || self.pending.starts_with("</em>"))
+            {
+                let tag_len = if self.pending.starts_with("</i>") {
+                    4
+                } else {
+                    5
+                };
                 self.pending.drain(..tag_len);
                 self.italic = false;
-                let style = if self.in_blockquote { "\x1b[3m" } else { "\x1b[23m" };
+                let style = if self.in_blockquote {
+                    "\x1b[3m"
+                } else {
+                    "\x1b[23m"
+                };
                 if self.wrap_prose {
                     self.word_buffer.push_str(style);
                     self.flush_word(&mut output);
@@ -4795,8 +4864,14 @@ impl MarkdownFormatter {
                 continue;
             }
 
-            if !self.in_inline_code && (self.pending.starts_with("<b>") || self.pending.starts_with("<strong>")) {
-                let tag_len = if self.pending.starts_with("<b>") { 3 } else { 8 };
+            if !self.in_inline_code
+                && (self.pending.starts_with("<b>") || self.pending.starts_with("<strong>"))
+            {
+                let tag_len = if self.pending.starts_with("<b>") {
+                    3
+                } else {
+                    8
+                };
                 self.pending.drain(..tag_len);
                 self.bold = true;
                 let style = "\x1b[1m";
@@ -4809,8 +4884,14 @@ impl MarkdownFormatter {
                 continue;
             }
 
-            if !self.in_inline_code && (self.pending.starts_with("</b>") || self.pending.starts_with("</strong>")) {
-                let tag_len = if self.pending.starts_with("</b>") { 4 } else { 9 };
+            if !self.in_inline_code
+                && (self.pending.starts_with("</b>") || self.pending.starts_with("</strong>"))
+            {
+                let tag_len = if self.pending.starts_with("</b>") {
+                    4
+                } else {
+                    9
+                };
                 self.pending.drain(..tag_len);
                 self.bold = false;
                 let style = if let Some(level) = self.in_heading {
@@ -4851,7 +4932,11 @@ impl MarkdownFormatter {
                 } else {
                     "\x1b[0m"
                 };
-                let extra = if self.italic || self.in_blockquote { "\x1b[3m" } else { "" };
+                let extra = if self.italic || self.in_blockquote {
+                    "\x1b[3m"
+                } else {
+                    ""
+                };
                 if self.wrap_prose {
                     self.word_buffer.push_str(style);
                     self.word_buffer.push_str(extra);
@@ -4864,8 +4949,18 @@ impl MarkdownFormatter {
                 continue;
             }
 
-            if !self.in_inline_code && (self.pending.starts_with("<br>") || self.pending.starts_with("<br/>") || self.pending.starts_with("<br />")) {
-                let tag_len = if self.pending.starts_with("<br />") { 6 } else if self.pending.starts_with("<br/>") { 5 } else { 4 };
+            if !self.in_inline_code
+                && (self.pending.starts_with("<br>")
+                    || self.pending.starts_with("<br/>")
+                    || self.pending.starts_with("<br />"))
+            {
+                let tag_len = if self.pending.starts_with("<br />") {
+                    6
+                } else if self.pending.starts_with("<br/>") {
+                    5
+                } else {
+                    4
+                };
                 self.pending.drain(..tag_len);
                 self.flush_word(&mut output);
                 self.pending_spaces = 0;
@@ -4989,10 +5084,7 @@ impl MarkdownFormatter {
                 continue;
             }
 
-            if !flush_partial
-                && (self.pending == "*"
-                    || self.pending == "**")
-            {
+            if !flush_partial && (self.pending == "*" || self.pending == "**") {
                 break;
             }
 
@@ -5301,6 +5393,7 @@ async fn request_context_summary(
     Ok(truncate(summary, 6000))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn compact_context_if_needed(
     client: &reqwest::Client,
     url: &str,
@@ -5447,10 +5540,10 @@ fn emit_stream_content(
         Some(("<thinking>", "</thinking>", pos))
     } else if let Some(pos) = answer.find("<thought>") {
         Some(("<thought>", "</thought>", pos))
-    } else if let Some(pos) = answer.find("<think>") {
-        Some(("<think>", "</think>", pos))
     } else {
-        None
+        answer
+            .find("<think>")
+            .map(|pos| ("<think>", "</think>", pos))
     };
 
     if let Some((open, close, open_pos)) = open_tag {
@@ -5602,8 +5695,14 @@ fn has_repetitive_loop(text: &str) -> bool {
             }
         }
         if sentences.len() >= 4 {
-            let last_two = (sentences[sentences.len() - 2], sentences[sentences.len() - 1]);
-            let prev_two = (sentences[sentences.len() - 4], sentences[sentences.len() - 3]);
+            let last_two = (
+                sentences[sentences.len() - 2],
+                sentences[sentences.len() - 1],
+            );
+            let prev_two = (
+                sentences[sentences.len() - 4],
+                sentences[sentences.len() - 3],
+            );
             if last_two == prev_two {
                 return true;
             }
@@ -5612,6 +5711,7 @@ fn has_repetitive_loop(text: &str) -> bool {
     false
 }
 
+#[allow(clippy::too_many_arguments)]
 fn process_sse_line(
     line: &str,
     options: &Options,
@@ -5635,22 +5735,22 @@ fn process_sse_line(
         if let Some(reason) = nioxs.flow.as_ref().and_then(flow_failure_reason) {
             return Err(reason);
         }
-        if let Some(status) = &nioxs.status {
-            if status.phase.as_deref() == Some("thinking") {
-                let msg = status.message.as_deref().unwrap_or("Thinking…");
-                emit_status(options, "thinking", msg);
-                restart_active_spinner(options, msg);
-            }
+        if let Some(status) = &nioxs.status
+            && status.phase.as_deref() == Some("thinking")
+        {
+            let msg = status.message.as_deref().unwrap_or("Thinking…");
+            emit_status(options, "thinking", msg);
+            restart_active_spinner(options, msg);
         }
     }
     for choice in chunk.choices {
         if choice.index != 0 {
             continue;
         }
-        if let Some(reasoning) = choice.delta.reasoning() {
-            if !reasoning.is_empty() {
-                emit_thinking(options, reasoning)?;
-            }
+        if let Some(reasoning) = choice.delta.reasoning()
+            && !reasoning.is_empty()
+        {
+            emit_thinking(options, reasoning)?;
         }
         if let Some(reason) = choice.finish_reason {
             *finished = Some(reason);
@@ -5729,45 +5829,44 @@ fn process_json_completion(
         .pointer("/message/content")
         .and_then(Value::as_str)
         .or_else(|| choice.get("text").and_then(Value::as_str))
+        && !content.is_empty()
     {
-        if !content.is_empty() {
-            answer.push_str(content);
+        answer.push_str(content);
 
-            let mut leak_start = None;
-            let mut check_from = 0;
-            while let Some(idx) = answer[check_from..].find('<') {
-                let tail = &answer[check_from + idx..];
-                for prefix in [
-                    "<tool_call",
-                    "<function=",
-                    "<function_call",
-                    "<function name=",
-                    "<|tool_call",
-                ] {
-                    if tail.starts_with(prefix) || prefix.starts_with(tail) {
-                        leak_start = Some(check_from + idx);
-                        break;
-                    }
-                }
-                if leak_start.is_some() {
+        let mut leak_start = None;
+        let mut check_from = 0;
+        while let Some(idx) = answer[check_from..].find('<') {
+            let tail = &answer[check_from + idx..];
+            for prefix in [
+                "<tool_call",
+                "<function=",
+                "<function_call",
+                "<function name=",
+                "<|tool_call",
+            ] {
+                if tail.starts_with(prefix) || prefix.starts_with(tail) {
+                    leak_start = Some(check_from + idx);
                     break;
                 }
-                check_from += idx + 1;
             }
+            if leak_start.is_some() {
+                break;
+            }
+            check_from += idx + 1;
+        }
 
-            let allowed_len = leak_start.unwrap_or(answer.len());
-            if allowed_len > *emitted_len {
-                let to_emit = &answer[*emitted_len..allowed_len];
-                let formatted = formatter.push(to_emit);
-                if !formatted.is_empty() {
-                    if !*response_started && !strip_terminal_ansi(&formatted).trim().is_empty() {
-                        emit_assistant_start(options)?;
-                        *response_started = true;
-                    }
-                    emit_stream_text_smooth(options, &formatted)?;
+        let allowed_len = leak_start.unwrap_or(answer.len());
+        if allowed_len > *emitted_len {
+            let to_emit = &answer[*emitted_len..allowed_len];
+            let formatted = formatter.push(to_emit);
+            if !formatted.is_empty() {
+                if !*response_started && !strip_terminal_ansi(&formatted).trim().is_empty() {
+                    emit_assistant_start(options)?;
+                    *response_started = true;
                 }
-                *emitted_len = allowed_len;
+                emit_stream_text_smooth(options, &formatted)?;
             }
+            *emitted_len = allowed_len;
         }
     }
     if let Some(calls) = choice
@@ -5799,7 +5898,6 @@ fn process_json_completion(
                         .unwrap_or_default()
                         .to_string(),
                     arguments: arguments.to_string(),
-                    ..PendingToolCall::default()
                 },
             );
         }
@@ -5980,8 +6078,10 @@ impl FluidTypewriter {
                             last_chunk_time = tokio::time::Instant::now();
                             let char_count = chunk.chars().count();
                             if char_count > 0 && elapsed > 0 && elapsed < 1000 {
-                                let arrival_delay = (elapsed / (char_count as u64).max(1)).clamp(6, 28);
-                                smoothed_char_delay_ms = (smoothed_char_delay_ms * 3 + arrival_delay) / 4;
+                                let arrival_delay =
+                                    (elapsed / (char_count as u64).max(1)).clamp(6, 28);
+                                smoothed_char_delay_ms =
+                                    (smoothed_char_delay_ms * 3 + arrival_delay) / 4;
                             }
                             for ch in chunk.chars() {
                                 queue.push_back(ch);
@@ -6050,14 +6150,18 @@ impl FluidTypewriter {
                 }
 
                 if delay_ms > 0 {
-                    let extra_punct_ms = if q_len <= 8 && matches!(last_char, '.' | '!' | '?' | ':') {
+                    let extra_punct_ms = if q_len <= 8 && matches!(last_char, '.' | '!' | '?' | ':')
+                    {
                         14
                     } else if q_len <= 8 && matches!(last_char, ',' | ';') {
                         6
                     } else {
                         0
                     };
-                    tokio::time::sleep(tokio::time::Duration::from_millis(delay_ms + extra_punct_ms)).await;
+                    tokio::time::sleep(tokio::time::Duration::from_millis(
+                        delay_ms + extra_punct_ms,
+                    ))
+                    .await;
                 }
             }
         });
@@ -6097,11 +6201,11 @@ fn emit_stream_text_smooth(options: &Options, text: &str) -> Result<(), String> 
         return Ok(());
     }
 
-    if let Ok(lock) = ACTIVE_TYPEWRITER.lock() {
-        if let Some(ref tx) = *lock {
-            let _ = tx.send(rendered_str.to_string());
-            return Ok(());
-        }
+    if let Ok(lock) = ACTIVE_TYPEWRITER.lock()
+        && let Some(ref tx) = *lock
+    {
+        let _ = tx.send(rendered_str.to_string());
+        return Ok(());
     }
 
     emit_text(options, text)
@@ -6725,11 +6829,10 @@ async fn execute_agent_tool(
             let summary = preview_summary(&display_path, old_content.as_bytes(), new_content);
             let details =
                 preview_replacement(&display_path, &original_text, old_content, new_content);
-            if let Some(defect) = coprocessor::predict_diff_defects(&details) {
-                if defect.will_break || defect.risk_score > 0.40 {
+            if let Some(defect) = coprocessor::predict_diff_defects(&details)
+                && (defect.will_break || defect.risk_score > 0.40) {
                     eprintln!("⚠️ [MINI FORECASTER]: Warning - Potential defect predicted ({}) [Risk: {:.2}]: {}", defect.category, defect.risk_score, defect.reason);
                 }
-            }
             if !interrupt.with_terminal_input(|| {
                 confirm_tool(
                     auto_approve,
@@ -7168,7 +7271,7 @@ fn confirm_tool(
         }
     };
     if rendered_rows > 0 {
-        let _ = eprint!("\x1b[{}A\r\x1b[J\r\n", rendered_rows.saturating_sub(1));
+        eprint!("\x1b[{}A\r\x1b[J\r\n", rendered_rows.saturating_sub(1));
     }
     let _ = io::stderr().flush();
     guard.release();
@@ -7272,10 +7375,9 @@ fn next_default_fallback_model(current_model: &str) -> Option<&'static str> {
     if let Some(pos) = DEFAULT_MODEL_FALLBACKS
         .iter()
         .position(|&m| m == normalized)
+        && pos + 1 < DEFAULT_MODEL_FALLBACKS.len()
     {
-        if pos + 1 < DEFAULT_MODEL_FALLBACKS.len() {
-            return Some(DEFAULT_MODEL_FALLBACKS[pos + 1]);
-        }
+        return Some(DEFAULT_MODEL_FALLBACKS[pos + 1]);
     }
     None
 }
@@ -7308,10 +7410,9 @@ async fn generate_followup_suggestions(
     model: &str,
     history: &[Value],
 ) -> Vec<String> {
-    match request_followup_suggestions(options, model, history).await {
-        Ok(suggestions) => suggestions,
-        Err(_error) => Vec::new(),
-    }
+    request_followup_suggestions(options, model, history)
+        .await
+        .unwrap_or_default()
 }
 
 async fn request_followup_suggestions(
@@ -7553,7 +7654,9 @@ fn append_turn_user_messages(
         if let Some(content_str) = sanitized_req.get("content").and_then(Value::as_str) {
             let (clean, count) = coprocessor::sanitize_prompt(content_str);
             if count > 0 {
-                eprintln!("🔒 [MASK REDACTOR]: Redacted {count} credential(s) from upstream transmission");
+                eprintln!(
+                    "🔒 [MASK REDACTOR]: Redacted {count} credential(s) from upstream transmission"
+                );
                 sanitized_req["content"] = serde_json::json!(clean);
             }
         }
@@ -7691,7 +7794,8 @@ async fn run_agent_turn_inner(
             mode_instructions
         )
     };
-    let attach_tools = !options.no_tools && (!is_local_microlm || should_attach_microlm_tools(prompt));
+    let attach_tools =
+        !options.no_tools && (!is_local_microlm || should_attach_microlm_tools(prompt));
     let overview = if options.project_trusted {
         if is_local_microlm {
             if attach_tools {
@@ -7727,14 +7831,18 @@ async fn run_agent_turn_inner(
         if matches!(model_id, "beluga" | "nio-beluga") {
             let base = "You are Beluga, Nio's Flagship Sovereign Cognitive Companion. You think before speaking using <think>...</think> tags. Close your thoughts with </think> once before providing the final answer, and never repeat thought tags. Reason deeply, verify edge cases, and deliver clear, authoritative architectural solutions. Format definitions and explanations directly in natural prose or Markdown blockquotes (>), never wrap plain text definitions in ```plaintext code blocks. Reserve code blocks strictly for executable code.";
             if attach_tools {
-                format!("{base}{overview}{tool_instructions}\n\nOnly call tools when project files or execution are strictly required.")
+                format!(
+                    "{base}{overview}{tool_instructions}\n\nOnly call tools when project files or execution are strictly required."
+                )
             } else {
                 base.to_string()
             }
         } else if matches!(model_id, "manta" | "nio-manta") {
             let base = "You are Manta, an expert architect and systems planner for Nio. Provide actionable architectural designs, trade-off analyses, and execution DAGs.";
             if attach_tools {
-                format!("{base}{overview}{tool_instructions}\n\nOnly call tools when project files or execution are strictly required.")
+                format!(
+                    "{base}{overview}{tool_instructions}\n\nOnly call tools when project files or execution are strictly required."
+                )
             } else {
                 base.to_string()
             }
@@ -7749,11 +7857,15 @@ async fn run_agent_turn_inner(
             "You are Nio, a lightweight and ultra-fast terminal coding assistant. For greetings, give a warm 1-sentence greeting and ask what to code. For general programming or tech questions, answer the latest question directly, accurately, and thoroughly without hallucinating project ties or files. Never repeat questions or boilerplate from previous answers.".to_string()
         } else {
             let base_sys = if options.project_trusted {
-                format!("You are {assistant_name}, a helpful and capable coding assistant for this project.")
+                format!(
+                    "You are {assistant_name}, a helpful and capable coding assistant for this project."
+                )
             } else {
                 format!("You are {assistant_name}.")
             };
-            format!("{base_sys}{overview}{tool_instructions}\n\nOnly call tools when project files or execution are strictly required.")
+            format!(
+                "{base_sys}{overview}{tool_instructions}\n\nOnly call tools when project files or execution are strictly required."
+            )
         }
     } else {
         format!("{system}{overview}{skill_catalog}{tool_instructions}{persona_section}")
@@ -8087,12 +8199,12 @@ async fn run_agent_turn_inner(
             {
                 *user_message = request_user_message.clone();
             }
-            if let Err(summary_error) = compact_result {
-                if serialized_request_context_size(&messages, &tools) > CONTEXT_LIMIT {
-                    return Err(format!(
-                        "Context is still over the 2 MiB request limit after shortening tool output ({summary_error}). Start a fresh session or reduce attached/tool output."
-                    ));
-                }
+            if let Err(summary_error) = compact_result
+                && serialized_request_context_size(&messages, &tools) > CONTEXT_LIMIT
+            {
+                return Err(format!(
+                    "Context is still over the 2 MiB request limit after shortening tool output ({summary_error}). Start a fresh session or reduce attached/tool output."
+                ));
             }
         }
         if serialized_request_context_size(&messages, &tools) > CONTEXT_LIMIT {
@@ -8600,8 +8712,9 @@ async fn run_agent_turn_inner(
                         .err()
                         .map(|error| format!(" \x1b[31m— {}\x1b[0m", truncate(error, 220)))
                         .unwrap_or_default();
-                    if matches!(call.name.as_str(), "write_file" | "patch_file") && result.is_ok() {
-                        let changes = result.as_ref().unwrap();
+                    if matches!(call.name.as_str(), "write_file" | "patch_file")
+                        && let Ok(changes) = result.as_ref()
+                    {
                         let width = terminal::size()
                             .map(|(width, _)| width as usize)
                             .unwrap_or(80);
@@ -8705,15 +8818,16 @@ fn extract_attachment_references(
     let mut attachments = Vec::new();
     let mut index = 0;
     while index < chars.len() {
-        if chars[index] == '@' && chars.get(index + 1) == Some(&'{') {
-            if let Some(end) = chars[index + 2..].iter().position(|ch| *ch == '}') {
-                let path_text = chars[index + 2..index + 2 + end].iter().collect::<String>();
-                let path = resolve_attachment_path(&path_text, root);
-                if path.is_file() {
-                    attachments.push(path);
-                    index += end + 3;
-                    continue;
-                }
+        if chars[index] == '@'
+            && chars.get(index + 1) == Some(&'{')
+            && let Some(end) = chars[index + 2..].iter().position(|ch| *ch == '}')
+        {
+            let path_text = chars[index + 2..index + 2 + end].iter().collect::<String>();
+            let path = resolve_attachment_path(&path_text, root);
+            if path.is_file() {
+                attachments.push(path);
+                index += end + 3;
+                continue;
             }
         }
         if chars[index] == '@' && index + 1 < chars.len() && !chars[index + 1].is_whitespace() {
@@ -8759,7 +8873,7 @@ fn extract_attachment_references(
                 let token = chars[index..end]
                     .iter()
                     .collect::<String>()
-                    .trim_end_matches(|ch| matches!(ch, ',' | ';' | ':' | ')' | ']' | '.' | '!'))
+                    .trim_end_matches([',', ';', ':', ')', ']', '.', '!'])
                     .to_string();
                 (token, end)
             };
@@ -8923,10 +9037,10 @@ async fn list_models(options: &Options) -> Result<(), String> {
 }
 
 fn configured_proxy_url() -> Result<Option<String>, String> {
-    if let Ok(url) = env::var("NIO_PROXY") {
-        if !url.trim().is_empty() {
-            return Ok(Some(url));
-        }
+    if let Ok(url) = env::var("NIO_PROXY")
+        && !url.trim().is_empty()
+    {
+        return Ok(Some(url));
     }
     Ok(load_user_config().ok().and_then(|c| c.proxy_url))
 }
@@ -9147,16 +9261,12 @@ async fn fetch_model_choices(options: &Options) -> Result<Vec<ModelChoice>, Stri
         let key = model_api_key(options, &provider.id).or(provider.api_key.clone());
         match fetch_models(&client, &provider.base_url, key.as_deref()).await {
             Ok(catalog) => {
-                let items = choices_from_catalog(
-                    catalog.data,
-                    &provider.id,
-                    &provider.name,
-                );
+                let items = choices_from_catalog(catalog.data, &provider.id, &provider.name);
                 if provider.id == "nioxs" {
                     choices.extend(
-                        items
-                            .into_iter()
-                            .filter(|c| !is_legacy_nioxs_model(&c.id) && !c.name.starts_with("Fin")),
+                        items.into_iter().filter(|c| {
+                            !is_legacy_nioxs_model(&c.id) && !c.name.starts_with("Fin")
+                        }),
                     );
                 } else {
                     choices.extend(items);
@@ -9557,7 +9667,11 @@ async fn interactive(mut options: Options) -> Result<(), String> {
                 Some(":sessions" | ":history" | ":histoy")
             )
         {
-            if MESSAGE_QUEUE.lock().map_err(|_| "queue unavailable")?.len() > 0 {
+            if !MESSAGE_QUEUE
+                .lock()
+                .map_err(|_| "queue unavailable")?
+                .is_empty()
+            {
                 println!("Clear the pending queue with :queue clear before switching sessions.");
                 continue;
             }
@@ -9620,7 +9734,8 @@ async fn interactive(mut options: Options) -> Result<(), String> {
         }
         if !command_mode && input == ":compact" {
             let msg = compact_history_now(&mut history);
-            let _ = save_session_history(Some(&session_id), &root, &history, options.project_trusted);
+            let _ =
+                save_session_history(Some(&session_id), &root, &history, options.project_trusted);
             println!("{msg}");
             continue;
         }
@@ -9801,7 +9916,12 @@ async fn interactive(mut options: Options) -> Result<(), String> {
                         continue;
                     }
                     history = snapshot_history;
-                    let _ = save_session_history(Some(&session_id), &root, &history, options.project_trusted);
+                    let _ = save_session_history(
+                        Some(&session_id),
+                        &root,
+                        &history,
+                        options.project_trusted,
+                    );
                     QUEUE_PAUSED.store(true, Ordering::SeqCst);
                     break;
                 }
@@ -10147,7 +10267,7 @@ fn print_startup_panel(
 
 fn print_session_header(model: &str, session_id: &str, config: &UserConfig) -> Result<(), String> {
     let theme = configured_theme(config);
-    let mode = configured_agent_mode(&config);
+    let mode = configured_agent_mode(config);
     let effort = config
         .reasoning_effort
         .as_deref()
@@ -10582,13 +10702,12 @@ fn read_interactive_line(
             Ok(0) => Ok(PromptInput::Eof),
             Ok(_) => {
                 let trimmed = line.trim();
-                if let Ok(index) = trimmed.parse::<usize>() {
-                    if let Some(suggestion) = index
+                if let Ok(index) = trimmed.parse::<usize>()
+                    && let Some(suggestion) = index
                         .checked_sub(1)
                         .and_then(|index| suggestions.get(index))
-                    {
-                        return Ok(PromptInput::Line(suggestion.clone()));
-                    }
+                {
+                    return Ok(PromptInput::Line(suggestion.clone()));
                 }
                 Ok(PromptInput::Line(line))
             }
@@ -10757,16 +10876,14 @@ fn read_interactive_line_raw(
     }
     if (prompt == "🤖 nio> " || (prompt.starts_with("🤖 ") && prompt.ends_with("> ")))
         && initial.is_empty()
-    {
-        if let Some(draft) = inline_queue::DRAFT
+        && let Some(draft) = inline_queue::DRAFT
             .lock()
             .ok()
             .and_then(|mut draft| draft.take())
-        {
-            input = draft.input;
-            input_cursor = draft.cursor;
-            pasted_blocks = draft.pastes;
-        }
+    {
+        input = draft.input;
+        input_cursor = draft.cursor;
+        pasted_blocks = draft.pastes;
     }
     let mut selected = 0usize;
     let mut history_cursor = None::<usize>;
@@ -10889,34 +11006,28 @@ fn read_interactive_line_raw(
                     draw_input(&mut stdout, prompt, &input, input_cursor, &mut input_screen)?;
                 }
                 Event::Mouse(mouse)
-                    if mouse.kind == MouseEventKind::Down(MouseButton::Left) && !palette.active =>
+                    if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                        && !palette.active
+                        && mouse.row >= input_origin_row =>
                 {
-                    if mouse.row >= input_origin_row {
-                        let width = terminal::size()
-                            .map(|(width, _)| width as usize)
-                            .unwrap_or(80);
-                        let (_, rows, positions) = render_input_text(prompt, &input, width);
-                        let click_row = mouse.row.saturating_sub(input_origin_row) as usize;
-                        if click_row < rows as usize {
-                            let click_col = mouse.column as usize;
-                            input_cursor = positions
-                                .iter()
-                                .enumerate()
-                                .min_by_key(|(_, (row, col))| {
-                                    usize::from(*row).abs_diff(click_row) * width
-                                        + usize::from(*col).abs_diff(click_col)
-                                })
-                                .map(|(index, _)| index)
-                                .unwrap_or(input_cursor);
-                            input_cursor = pasted_blocks.snap_cursor(&input, input_cursor, true);
-                            draw_input(
-                                &mut stdout,
-                                prompt,
-                                &input,
-                                input_cursor,
-                                &mut input_screen,
-                            )?;
-                        }
+                    let width = terminal::size()
+                        .map(|(width, _)| width as usize)
+                        .unwrap_or(80);
+                    let (_, rows, positions) = render_input_text(prompt, &input, width);
+                    let click_row = mouse.row.saturating_sub(input_origin_row) as usize;
+                    if click_row < rows as usize {
+                        let click_col = mouse.column as usize;
+                        input_cursor = positions
+                            .iter()
+                            .enumerate()
+                            .min_by_key(|(_, (row, col))| {
+                                usize::from(*row).abs_diff(click_row) * width
+                                    + usize::from(*col).abs_diff(click_col)
+                            })
+                            .map(|(index, _)| index)
+                            .unwrap_or(input_cursor);
+                        input_cursor = pasted_blocks.snap_cursor(&input, input_cursor, true);
+                        draw_input(&mut stdout, prompt, &input, input_cursor, &mut input_screen)?;
                     }
                 }
                 _ => {}
@@ -11262,12 +11373,12 @@ fn strip_terminal_ansi(text: &str) -> String {
     let mut chars = text.chars();
     while let Some(character) = chars.next() {
         if character == '\x1b' {
-            if let Some(next) = chars.next() {
-                if next == '[' {
-                    for final_byte in chars.by_ref() {
-                        if ('@'..='~').contains(&final_byte) {
-                            break;
-                        }
+            if let Some(next) = chars.next()
+                && next == '['
+            {
+                for final_byte in chars.by_ref() {
+                    if ('@'..='~').contains(&final_byte) {
+                        break;
                     }
                 }
             }
@@ -11355,6 +11466,7 @@ fn render_inline_menu(
     render_inline_menu_with_search(title, None, rows, selected, hint, width, height, max_width)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_inline_menu_with_search(
     title: &str,
     search_query: Option<&str>,
@@ -12144,14 +12256,13 @@ fn is_provider_available(config: &UserConfig, gateway: &str) -> bool {
 fn read_saved_model() -> Result<Option<String>, String> {
     let mut config = load_user_config()?;
     if let Some(model) = &config.default_model {
-        if let Ok((gateway, _)) = split_model_selector(model) {
-            if let Some(gw) = gateway {
-                if !is_provider_available(&config, gw) {
-                    config.default_model = None;
-                    let _ = save_user_config(&config);
-                    return Ok(None);
-                }
-            }
+        if let Ok((gateway, _)) = split_model_selector(model)
+            && let Some(gw) = gateway
+            && !is_provider_available(&config, gw)
+        {
+            config.default_model = None;
+            let _ = save_user_config(&config);
+            return Ok(None);
         }
         return Ok(Some(model.clone()));
     }
@@ -12405,19 +12516,19 @@ fn show_plugin_details_modal(base: &Path, plugin_name: &str) -> Result<(), Strin
     rows.push(format!(" \x1b[1;36mBinary:\x1b[0m       {binary}"));
     rows.push(format!(" \x1b[1;36mTags:\x1b[0m         {tags}"));
     rows.push(format!(" \x1b[1;36mLicense:\x1b[0m      {license}"));
-    if plugin_name == "pdf" {
-        if let Some(plugin) = plugin {
-            let langs = if plugin.languages.is_empty() {
-                "None (text extraction only)".to_string()
-            } else {
-                format!(
-                    "{} installed ({})",
-                    plugin.languages.len(),
-                    plugin.languages.join(", ")
-                )
-            };
-            rows.push(format!(" \x1b[1;36mLanguages:\x1b[0m    {langs}"));
-        }
+    if plugin_name == "pdf"
+        && let Some(plugin) = plugin
+    {
+        let langs = if plugin.languages.is_empty() {
+            "None (text extraction only)".to_string()
+        } else {
+            format!(
+                "{} installed ({})",
+                plugin.languages.len(),
+                plugin.languages.join(", ")
+            )
+        };
+        rows.push(format!(" \x1b[1;36mLanguages:\x1b[0m    {langs}"));
     }
     rows.push(String::new());
     rows.push(" \x1b[1;36mDescription:\x1b[0m".to_string());
@@ -12446,20 +12557,20 @@ fn show_plugin_details_modal(base: &Path, plugin_name: &str) -> Result<(), Strin
     stdout.flush().map_err(|e| e.to_string())?;
 
     loop {
-        if event::poll(Duration::from_millis(100)).map_err(|e| e.to_string())? {
-            if let Event::Key(key) = event::read().map_err(|e| e.to_string())? {
-                if key.kind == KeyEventKind::Release {
-                    continue;
+        if event::poll(Duration::from_millis(100)).map_err(|e| e.to_string())?
+            && let Event::Key(key) = event::read().map_err(|e| e.to_string())?
+        {
+            if key.kind == KeyEventKind::Release {
+                continue;
+            }
+            match key.code {
+                KeyCode::Enter | KeyCode::Esc | KeyCode::Char(' ') | KeyCode::Char('q') => {
+                    break;
                 }
-                match key.code {
-                    KeyCode::Enter | KeyCode::Esc | KeyCode::Char(' ') | KeyCode::Char('q') => {
-                        break;
-                    }
-                    KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                        break;
-                    }
-                    _ => {}
+                KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    break;
                 }
+                _ => {}
             }
         }
     }
@@ -12656,13 +12767,12 @@ async fn configure_provider() -> Result<(), String> {
             return Ok(());
         };
         let removed = config.providers.remove(index).id;
-        if let Some(default_model) = &config.default_model {
-            if let Ok((gateway, _)) = split_model_selector(default_model) {
-                if gateway == Some(removed.as_str()) {
-                    config.default_model = None;
-                    println!("Reset default model because provider '{removed}' was removed.");
-                }
-            }
+        if let Some(default_model) = &config.default_model
+            && let Ok((gateway, _)) = split_model_selector(default_model)
+            && gateway == Some(removed.as_str())
+        {
+            config.default_model = None;
+            println!("Reset default model because provider '{removed}' was removed.");
         }
         save_user_config(&config)?;
         println!("Removed provider '{removed}'.");
@@ -12955,10 +13065,11 @@ pub(crate) fn select_menu_option_b(
         if trimmed.is_empty() {
             return Ok(None);
         }
-        if let Ok(num) = trimmed.parse::<usize>() {
-            if num >= 1 && num <= items.len() {
-                return Ok(Some(num - 1));
-            }
+        if let Ok(num) = trimmed.parse::<usize>()
+            && num >= 1
+            && num <= items.len()
+        {
+            return Ok(Some(num - 1));
         }
         return Ok(None);
     }
@@ -13434,18 +13545,17 @@ fn configure_settings_interactive() -> Result<SettingsAction, String> {
                 draw(&mut stdout, &config, selected, false)?;
             }
             KeyCode::Char(c) if c.is_ascii_digit() => {
-                if let Some(digit) = c.to_digit(10) {
-                    if let Some(idx) = (digit as usize).checked_sub(1) {
-                        if idx < num_items {
-                            selected = idx;
-                            if selected == 6 {
-                                action = SettingsAction::ConfigureProxy;
-                                break;
-                            }
-                            toggle_setting_item(&mut config, selected)?;
-                            draw(&mut stdout, &config, selected, false)?;
-                        }
+                if let Some(digit) = c.to_digit(10)
+                    && let Some(idx) = (digit as usize).checked_sub(1)
+                    && idx < num_items
+                {
+                    selected = idx;
+                    if selected == 6 {
+                        action = SettingsAction::ConfigureProxy;
+                        break;
                     }
+                    toggle_setting_item(&mut config, selected)?;
+                    draw(&mut stdout, &config, selected, false)?;
                 }
             }
             KeyCode::Enter | KeyCode::Char(' ') => {
@@ -13693,13 +13803,13 @@ fn configure_theme() -> Result<(), String> {
         io::stdin()
             .read_line(&mut choice)
             .map_err(|error| format!("reading theme choice: {error}"))?;
-        if let Ok(index) = choice.trim().parse::<usize>() {
-            if let Some(theme) = index.checked_sub(1).and_then(|index| THEMES.get(index)) {
-                let mut config = load_user_config()?;
-                config.theme = Some(theme.id.to_string());
-                save_user_config(&config)?;
-                println!("Theme set to {}.", theme.name);
-            }
+        if let Ok(index) = choice.trim().parse::<usize>()
+            && let Some(theme) = index.checked_sub(1).and_then(|index| THEMES.get(index))
+        {
+            let mut config = load_user_config()?;
+            config.theme = Some(theme.id.to_string());
+            save_user_config(&config)?;
+            println!("Theme set to {}.", theme.name);
         }
         return Ok(());
     }
@@ -13789,7 +13899,7 @@ fn configure_request_interval(config: &mut UserConfig) -> Result<(), String> {
         return Ok(());
     }
     config.request_interval_seconds = Some(seconds);
-    save_user_config(&config)?;
+    save_user_config(config)?;
     println!("Saved request delay: {seconds}s.");
     Ok(())
 }
@@ -13841,10 +13951,7 @@ fn model_api_key(options: &Options, gateway: &str) -> Option<String> {
             .or_else(|| env::var("NIO_CODEX_API_KEY").ok()),
         other => env::var(format!(
             "NIO_{}_API_KEY",
-            other
-                .to_ascii_uppercase()
-                .replace('-', "_")
-                .replace('.', "_")
+            other.to_ascii_uppercase().replace(['-', '.'], "_")
         ))
         .ok(),
     };
@@ -15347,23 +15454,38 @@ mod markdown_tests {
         // Push first token inside code block: NO NEWLINE!
         let chunk1 = formatter.push("pip");
         let plain1 = strip_terminal_ansi(&chunk1);
-        assert!(plain1.contains("pip"), "Token 'pip' must be emitted immediately, got: {chunk1:?}");
-        assert!(plain1.starts_with("│ "), "Must have left border with the first token, got: {chunk1:?}");
+        assert!(
+            plain1.contains("pip"),
+            "Token 'pip' must be emitted immediately, got: {chunk1:?}"
+        );
+        assert!(
+            plain1.starts_with("│ "),
+            "Must have left border with the first token, got: {chunk1:?}"
+        );
 
         // Push second token: still NO newline!
         let chunk2 = formatter.push(" install");
         let plain2 = strip_terminal_ansi(&chunk2);
-        assert_eq!(plain2, " install", "Token 'install' must be emitted immediately without borders, got: {chunk2:?}");
+        assert_eq!(
+            plain2, " install",
+            "Token 'install' must be emitted immediately without borders, got: {chunk2:?}"
+        );
 
         // Push third token: still NO newline!
         let chunk3 = formatter.push(" requests");
         let plain3 = strip_terminal_ansi(&chunk3);
-        assert_eq!(plain3, " requests", "Token 'requests' must be emitted immediately, got: {chunk3:?}");
+        assert_eq!(
+            plain3, " requests",
+            "Token 'requests' must be emitted immediately, got: {chunk3:?}"
+        );
 
         // Now push newline and closing fence
         let chunk4 = formatter.push("\n```\n");
         let plain4 = strip_terminal_ansi(&chunk4);
-        assert!(plain4.contains("└─"), "Must emit bottom border on closing fence, got: {chunk4:?}");
+        assert!(
+            plain4.contains("└─"),
+            "Must emit bottom border on closing fence, got: {chunk4:?}"
+        );
     }
 
     #[test]
@@ -15404,12 +15526,19 @@ mod markdown_tests {
         let mut out = String::new();
         // Simulate streaming tokens one by one:
         for chunk in [
-            "`", "`", "`", "g", "o", "\n",
+            "`",
+            "`",
+            "`",
+            "g",
+            "o",
+            "\n",
             "package main\n\n",
             "func main() {\n",
             "    println(\"hello\")\n",
             "}\n",
-            "`", "`", "`",
+            "`",
+            "`",
+            "`",
         ] {
             out.push_str(&formatter.push(chunk));
         }
@@ -15417,11 +15546,20 @@ mod markdown_tests {
         let plain = strip_terminal_ansi(&out);
 
         // Must contain proper box borders, not stray backticks
-        assert!(plain.contains("┌─ go"), "Must have top box border with lang: {plain}");
+        assert!(
+            plain.contains("┌─ go"),
+            "Must have top box border with lang: {plain}"
+        );
         assert!(plain.contains("└─"), "Must have bottom box border: {plain}");
-        assert!(plain.contains("package main"), "Must contain code content: {plain}");
+        assert!(
+            plain.contains("package main"),
+            "Must contain code content: {plain}"
+        );
         // Must NOT end with a stray backtick
-        assert!(!plain.trim().ends_with('`'), "Code block must not end with backtick: {plain}");
+        assert!(
+            !plain.trim().ends_with('`'),
+            "Code block must not end with backtick: {plain}"
+        );
     }
 
     #[test]
@@ -15627,7 +15765,8 @@ mod markdown_tests {
 
     #[test]
     fn empty_parent_bullets_and_tabbed_bullets_render_cleanly() {
-        let input = "Axiom:\n\n*   \n    *   Why does \"Node\" exist?\n    *   How does it differ?\n";
+        let input =
+            "Axiom:\n\n*   \n    *   Why does \"Node\" exist?\n    *   How does it differ?\n";
         let mut formatter = MarkdownFormatter::new(true);
         formatter.wrap_width = 80;
         let mut out = String::new();
@@ -15960,10 +16099,30 @@ mod unverified_flow_retry_tests {
     fn test_split_visual_stream_units_preserves_ansi_and_words() {
         let text = "\x1b[36m•\x1b[0m Learn Rust programming language";
         let units = split_visual_stream_units(text);
-        assert_eq!(units, vec!["\x1b[36m•\x1b[0m ", "Learn ", "Rust ", "programming ", "language"]);
+        assert_eq!(
+            units,
+            vec![
+                "\x1b[36m•\x1b[0m ",
+                "Learn ",
+                "Rust ",
+                "programming ",
+                "language"
+            ]
+        );
 
         let code = "\r\n\x1b[38;5;244m│\x1b[0m     let mut x = 5;\r\n";
         let code_units = split_visual_stream_units(code);
-        assert_eq!(code_units, vec!["\r\n", "\x1b[38;5;244m│\x1b[0m     ", "let ", "mut ", "x ", "= ", "5;\r\n"]);
+        assert_eq!(
+            code_units,
+            vec![
+                "\r\n",
+                "\x1b[38;5;244m│\x1b[0m     ",
+                "let ",
+                "mut ",
+                "x ",
+                "= ",
+                "5;\r\n"
+            ]
+        );
     }
 }

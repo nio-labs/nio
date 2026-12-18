@@ -336,12 +336,11 @@ pub fn set_name(persona: &mut PersonaConfig, name: Option<String>) {
         .map(|s| strip_quotes(s.trim()).to_string())
         .filter(|s| !s.is_empty());
     // If name is manually changed, clear preset tag if it doesn't match
-    if let Some(ref current_preset) = persona.preset {
-        if let Some(p) = find_preset(current_preset) {
-            if persona.name.as_deref() != Some(p.name) {
-                persona.preset = None;
-            }
-        }
+    if let Some(ref current_preset) = persona.preset
+        && let Some(p) = find_preset(current_preset)
+        && persona.name.as_deref() != Some(p.name)
+    {
+        persona.preset = None;
     }
 }
 
@@ -615,10 +614,10 @@ fn apply_flags(persona: &mut PersonaConfig, args: &[String]) -> Result<String, S
 pub fn format_persona_status(persona: &PersonaConfig) -> String {
     let mut out = String::new();
     out.push_str("Persona Configuration:\n");
-    if let Some(ref preset) = persona.preset {
-        if let Some(p) = find_preset(preset) {
-            out.push_str(&format!("  Preset: {} ({})\n", p.title, p.id));
-        }
+    if let Some(ref preset) = persona.preset
+        && let Some(p) = find_preset(preset)
+    {
+        out.push_str(&format!("  Preset: {} ({})\n", p.title, p.id));
     }
     let name_str = match &persona.name {
         Some(name) if !name.trim().is_empty() => {
@@ -1023,11 +1022,12 @@ mod tests {
 
     #[test]
     fn test_persona_serialization() {
-        let mut persona = PersonaConfig::default();
-        persona.preset = Some("bff".into());
-        persona.name = Some("Alex".into());
-        persona.gender = Some("female".into());
-        persona.instructions = vec!["Instruction A".into()];
+        let persona = PersonaConfig {
+            preset: Some("bff".into()),
+            name: Some("Alex".into()),
+            gender: Some("female".into()),
+            instructions: vec!["Instruction A".into()],
+        };
 
         let json = serde_json::to_string(&persona).unwrap();
         let loaded: PersonaConfig = serde_json::from_str(&json).unwrap();

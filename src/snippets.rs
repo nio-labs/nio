@@ -84,34 +84,33 @@ pub fn list(root: &Path) -> Vec<Snippet> {
 
     // 1. Project snippets (.nio/snippets/)
     let project_dir = project_snippets_dir(root);
-    if project_dir.is_dir() {
-        if let Ok(entries) = std::fs::read_dir(project_dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_file() {
-                    if let Some(snippet) = parse_snippet_header(&path, true) {
-                        snippets.push(snippet);
-                    }
-                }
+    if project_dir.is_dir()
+        && let Ok(entries) = std::fs::read_dir(project_dir)
+    {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file()
+                && let Some(snippet) = parse_snippet_header(&path, true)
+            {
+                snippets.push(snippet);
             }
         }
     }
 
     // 2. Global snippets (~/.nio/snippets/)
-    if let Ok(global_dir) = global_snippets_dir() {
-        if global_dir.is_dir() {
-            if let Ok(entries) = std::fs::read_dir(global_dir) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_file() {
-                        let name = path.file_stem().unwrap_or_default().to_string_lossy();
-                        // Avoid duplicates if project snippet overrides global
-                        if !snippets.iter().any(|s| s.name == name) {
-                            if let Some(snippet) = parse_snippet_header(&path, false) {
-                                snippets.push(snippet);
-                            }
-                        }
-                    }
+    if let Ok(global_dir) = global_snippets_dir()
+        && global_dir.is_dir()
+        && let Ok(entries) = std::fs::read_dir(global_dir)
+    {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() {
+                let name = path.file_stem().unwrap_or_default().to_string_lossy();
+                // Avoid duplicates if project snippet overrides global
+                if !snippets.iter().any(|s| s.name == name)
+                    && let Some(snippet) = parse_snippet_header(&path, false)
+                {
+                    snippets.push(snippet);
                 }
             }
         }
@@ -305,10 +304,10 @@ fn find_nio_js() -> Option<PathBuf> {
         "../nio-js/target/debug/nio-js",
     ] {
         let p = PathBuf::from(rel);
-        if p.is_file() {
-            if let Ok(canon) = p.canonicalize() {
-                return Some(canon);
-            }
+        if p.is_file()
+            && let Ok(canon) = p.canonicalize()
+        {
+            return Some(canon);
         }
     }
     None

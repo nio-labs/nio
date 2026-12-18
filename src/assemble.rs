@@ -143,16 +143,14 @@ async fn run_empty_state_assemble_display(db: &NioDbClient) -> Result<(), String
     let agents = detect_agents();
     let db_ok = db.is_healthy().await;
     let mut swarms = Vec::new();
-    if db_ok {
-        if let Ok(list) = db.list_sessions().await {
-            swarms = list
-                .into_iter()
-                .filter(|s| {
-                    let st = s.get("swarm_type").and_then(|v| v.as_str());
-                    st == Some("assemble")
-                })
-                .collect();
-        }
+    if db_ok && let Ok(list) = db.list_sessions().await {
+        swarms = list
+            .into_iter()
+            .filter(|s| {
+                let st = s.get("swarm_type").and_then(|v| v.as_str());
+                st == Some("assemble")
+            })
+            .collect();
     }
 
     println!(
@@ -213,16 +211,14 @@ async fn run_empty_state_assemble(
     let agents = detect_agents();
     let db_ok = db.is_healthy().await;
     let mut swarms = Vec::new();
-    if db_ok {
-        if let Ok(list) = db.list_sessions().await {
-            swarms = list
-                .into_iter()
-                .filter(|s| {
-                    let st = s.get("swarm_type").and_then(|v| v.as_str());
-                    st == Some("assemble")
-                })
-                .collect();
-        }
+    if db_ok && let Ok(list) = db.list_sessions().await {
+        swarms = list
+            .into_iter()
+            .filter(|s| {
+                let st = s.get("swarm_type").and_then(|v| v.as_str());
+                st == Some("assemble")
+            })
+            .collect();
     }
 
     println!(
@@ -418,6 +414,7 @@ fn prompt_agent_choice(available: &[String], fallback: &str) -> Result<String, S
     Ok(available[selected].clone())
 }
 
+#[allow(clippy::type_complexity)]
 fn decide_roster<'a>(
     goal: &str,
     base_model: &'a str,

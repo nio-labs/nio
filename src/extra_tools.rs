@@ -589,7 +589,10 @@ pub fn terminal_start(
     let command = required_arg(args, "command")?;
     let audit = crate::coprocessor::audit_command(command);
     if audit.is_destructive {
-        eprintln!("⚡ [VIPER/MICRO CLUTCH]: Destructive mutation detected: {} [Risk: {:.2}]", audit.reason, audit.risk_score);
+        eprintln!(
+            "⚡ [VIPER/MICRO CLUTCH]: Destructive mutation detected: {} [Risk: {:.2}]",
+            audit.reason, audit.risk_score
+        );
     }
     if command.trim().is_empty() || command.len() > 4_000 {
         return Err("command must be 1-4000 characters".into());
@@ -713,6 +716,7 @@ pub fn terminal_start(
     Ok(json!({"session_id":id,"status":"started","next":"terminal_read"}).to_string())
 }
 
+#[allow(clippy::await_holding_lock)]
 pub async fn terminal_read(root: &Path, args: &Value) -> Result<String, String> {
     let id = required_arg(args, "session_id")?;
     let wait_ms = limited_usize(args, "wait_ms", 200, 30_000);
@@ -766,13 +770,13 @@ pub fn terminal_cancel(root: &Path, args: &Value) -> Result<String, String> {
 }
 
 pub fn shutdown_terminals() {
-    if let Some(registry) = TERMINAL_SESSIONS.get() {
-        if let Ok(registry) = registry.lock() {
-            for session in registry.values() {
-                session.cancel.store(true, Ordering::SeqCst);
-                if session.output.lock().is_ok_and(|state| state.running) {
-                    kill_terminal_group(session.pid);
-                }
+    if let Some(registry) = TERMINAL_SESSIONS.get()
+        && let Ok(registry) = registry.lock()
+    {
+        for session in registry.values() {
+            session.cancel.store(true, Ordering::SeqCst);
+            if session.output.lock().is_ok_and(|state| state.running) {
+                kill_terminal_group(session.pid);
             }
         }
     }
